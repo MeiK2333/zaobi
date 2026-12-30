@@ -38,6 +38,11 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.press("Tap");
     await app.press("Tap");
     expect(app.texts()).toContain("2");
+
+    await app.press("id:open-gallery");
+    expect(app.texts()).toContain("zaobi 设计系统评审页");
+    await app.press("id:gallery-close");
+    expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
   });
 }
 

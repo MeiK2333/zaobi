@@ -118,30 +118,34 @@ function MainPlaceholder(props: { status: EchStatus }) {
       ? t("network.status.echReady", { count: props.status.cfCidrCount })
       : t("network.status.directMode");
 
-  return showGallery() ? (
-    <Gallery onClose={() => showGallery.set(false)} />
-  ) : (
-    <View class="items-center gap-4">
-      <Badge
-        testID="network-mode"
-        label={modeLabel()}
-        tone={isEch() ? "success" : "warning"}
-        icon={isEch() ? "shield-check" : "wifi-off"}
-      />
-      <Text class="text-3xl font-semibold text-foreground tabular-nums">{count()}</Text>
-      <View class="flex-row items-center gap-3">
-        <Button variant="primary" size="lg" onPress={() => count.update((c) => c + 1)}>
-          Tap
-        </Button>
-        <Button
-          testID="open-gallery"
-          variant="outline"
-          size="lg"
-          onPress={() => showGallery.set(true)}
-        >
-          {t("common.openGallery")}
-        </Button>
-      </View>
+  return (
+    <View class="flex-1 w-full items-center justify-center">
+      {showGallery() ? (
+        <Gallery onClose={() => showGallery.set(false)} />
+      ) : (
+        <View class="items-center gap-4">
+          <Badge
+            testID="network-mode"
+            label={modeLabel()}
+            tone={isEch() ? "success" : "warning"}
+            icon={isEch() ? "shield-check" : "wifi-off"}
+          />
+          <Text class="text-3xl font-semibold text-foreground tabular-nums">{count()}</Text>
+          <View class="flex-row items-center gap-3">
+            <Button variant="primary" size="lg" onPress={() => count.update((c) => c + 1)}>
+              Tap
+            </Button>
+            <Button
+              testID="open-gallery"
+              variant="outline"
+              size="lg"
+              onPress={() => showGallery.set(true)}
+            >
+              {t("common.openGallery")}
+            </Button>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
