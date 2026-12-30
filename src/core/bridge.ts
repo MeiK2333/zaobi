@@ -48,12 +48,15 @@ export {
   type ResolvedImage,
 };
 
+export type NetworkMode = "ech" | "partial" | "direct";
+
 export interface EchStartupDriver {
   init(): Promise<void>;
   connectBootstrap(bootstrapDoh?: string): Promise<string>;
   fetchConfig(bootstrapDoh: string): Promise<void>;
   verifyAndFinish(): Promise<EchStatus>;
   useDirect(): Promise<void>;
+  setMode?(mode: NetworkMode): Promise<EchStatus>;
 }
 
 export const nativeEchDriver: EchStartupDriver = {
@@ -62,6 +65,7 @@ export const nativeEchDriver: EchStartupDriver = {
   fetchConfig: (bootstrapDoh: string) => Ech.fetchConfig(bootstrapDoh),
   verifyAndFinish: () => Ech.verifyAndFinish(),
   useDirect: () => Ech.useDirect(),
+  setMode: (mode: NetworkMode) => Ech.setMode(mode),
 };
 
 export type SaveImageOutcome =

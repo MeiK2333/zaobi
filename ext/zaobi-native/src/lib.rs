@@ -127,6 +127,11 @@ impl Ech {
         run_on_tokio(async move { http_client().ech_use_direct() }).await
     }
 
+    /// Switch active network encryption mode (`"ech"`, `"partial"`, or `"direct"`).
+    pub async fn set_mode(mode: String) -> std::result::Result<EchStatus, JsError> {
+        run_on_tokio(async move { http_client().ech_set_mode(&mode) }).await
+    }
+
     /// Query the current DoH + ECH runtime status.
     pub async fn get_status() -> std::result::Result<EchStatus, JsError> {
         run_on_tokio(async move { http_client().ech_status() }).await

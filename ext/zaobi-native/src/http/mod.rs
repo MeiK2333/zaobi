@@ -62,8 +62,34 @@ pub(crate) struct HttpBytesResponse {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NetworkMode {
+    /// Strict encryption: DoH + ECH / No-SNI only, never leaks plaintext SNI.
     Ech,
+    /// Basic encryption: DoH + ECH with fallback to Plain TLS and No-SNI TLS.
+    Partial,
+    /// Plain direct connection using system DNS and standard TLS.
     Direct,
+}
+
+impl NetworkMode {
+    fn as_str(self) -> &'static str {
+        match self {
+            NetworkMode::Ech => "ech",
+            NetworkMode::Partial => "partial",
+            NetworkMode::Direct => "direct",
+        }
+    }
+
+    fn parse(raw: &str) -> Result<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "ech" | "strict" => Ok(NetworkMode::Ech),
+            "partial" | "basic" => Ok(NetworkMode::Partial),
+            "direct" => Ok(NetworkMode::Direct),
+            other => Err(NativeError::InvalidInput {
+                field: "mode",
+                reason: format!("unsupported network mode: {other}"),
+            }),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -228,7 +254,9 @@ impl HttpClient {
             if state.ech_control_generation != generation {
                 return self.ech_status_from_state(&state);
             }
-            state.mode = NetworkMode::Ech;
+            if state.mode == NetworkMode::Direct {
+                state.mode = NetworkMode::Ech;
+            }
             state.pending = None;
             state.ech_generation = state.ech_generation.wrapping_add(1);
             state.tls_fallback_until.clear();
@@ -252,13 +280,32 @@ impl HttpClient {
         let direct_client = build_direct_client()?;
         let mut state = self.lock()?;
         state.mode = NetworkMode::Direct;
-        state.ech = None;
         state.pending = None;
         state.tls_fallback_until.clear();
         state.direct_client = Some(direct_client);
-        state.ech_generation = state.ech_generation.wrapping_add(1);
         state.ech_control_generation = state.ech_control_generation.wrapping_add(1);
         Ok(())
+    }
+
+    /// Switch between `"ech"` (strict), `"partial"` (basic), and `"direct"` modes.
+    ///
+    /// When switching to `"ech"` or `"partial"` before ECH has been bootstrapped,
+    /// `ready` in the returned status will be `false` so the caller can run the
+    /// 4-stage bootstrap flow.
+    pub(crate) fn ech_set_mode(&self, raw_mode: &str) -> Result<EchStatus> {
+        let target = NetworkMode::parse(raw_mode)?;
+        if target == NetworkMode::Direct {
+            self.ech_use_direct()?;
+            return self.ech_status();
+        }
+
+        let mut state = self.lock()?;
+        state.mode = target;
+        if target == NetworkMode::Ech {
+            // Never reuse cached Plain TLS fallbacks in strict mode.
+            state.tls_fallback_until.clear();
+        }
+        self.ech_status_from_state(&state)
     }
 
     /// Return current ECH / Direct runtime status.
@@ -405,7 +452,7 @@ impl HttpClient {
         }
 
         let snapshot = self.snapshot_ech_clients()?;
-        let Some((resolver, cf_cidrs, ech_client, plain_client, no_sni_client)) = snapshot else {
+        let Some((mode, resolver, cf_cidrs, ech_client, plain_client, no_sni_client)) = snapshot else {
             let direct = self.direct_client()?;
             return build(&direct)
                 .send()
@@ -435,6 +482,32 @@ impl HttpClient {
             })?
             .to_ascii_lowercase();
 
+        // Strict encryption ("ech"): never leak plaintext SNI via plain_client.
+        if mode == NetworkMode::Ech {
+            let ips = resolver.resolve_ips(&host).await?;
+            let is_cloudflare = cf_cidrs.any_matches(&ips);
+            if is_cloudflare {
+                match build(&ech_client).send().await {
+                    Ok(response) => return Ok(response),
+                    Err(error) if is_tls_fallback_error(&error) => {
+                        if let Some(no_sni) = no_sni_client.as_ref() {
+                            return self.try_no_sni(url, &host, no_sni, &build).await;
+                        }
+                        return Err(network_error(url, error));
+                    }
+                    Err(error) => return Err(network_error(url, error)),
+                }
+            }
+            if let Some(no_sni) = no_sni_client.as_ref() {
+                return self.try_no_sni(url, &host, no_sni, &build).await;
+            }
+            return Err(NativeError::Network {
+                url: url.to_string(),
+                reason: "strict encryption requires ECH or No-SNI support".into(),
+            });
+        }
+
+        // Basic encryption ("partial"): DoH + ECH with 3-tier fallback to Plain TLS & No-SNI.
         // 1. Honor cached per-host TLS fallback first.
         if let Some(cached_mode) = self.tls_fallback_mode(&host)? {
             match cached_mode {
@@ -610,6 +683,7 @@ impl HttpClient {
         &self,
     ) -> Result<
         Option<(
+            NetworkMode,
             Arc<CloudflareResolver>,
             Arc<CfIpRanges>,
             reqwest::Client,
@@ -618,11 +692,13 @@ impl HttpClient {
         )>,
     > {
         let state = self.lock()?;
-        if state.mode != NetworkMode::Ech {
+        if state.mode == NetworkMode::Direct {
             return Ok(None);
         }
+        let mode = state.mode;
         Ok(state.ech.as_ref().map(|runtime| {
             (
+                mode,
                 runtime.resolver.clone(),
                 runtime.cf_cidrs.clone(),
                 runtime.ech_client.clone(),
@@ -660,14 +736,14 @@ impl HttpClient {
 
     fn ech_status_from_state(&self, state: &ClientState) -> Result<EchStatus> {
         match (state.mode, state.ech.as_ref()) {
-            (NetworkMode::Ech, Some(runtime)) => {
+            (NetworkMode::Ech | NetworkMode::Partial, Some(runtime)) => {
                 let expires_at = runtime
                     .expires_at
                     .duration_since(SystemTime::UNIX_EPOCH)
                     .ok()
                     .map(|duration| duration.as_secs() as f64);
                 Ok(EchStatus {
-                    mode: "ech".into(),
+                    mode: state.mode.as_str().into(),
                     ready: true,
                     config_domain: Some(runtime.session.config_domain().to_owned()),
                     bootstrap_doh: Some(runtime.session.bootstrap_doh().to_owned()),
@@ -683,8 +759,8 @@ impl HttpClient {
                 cf_cidr_count: 0,
                 expires_at: None,
             }),
-            (NetworkMode::Ech, None) => Ok(EchStatus {
-                mode: "ech".into(),
+            (mode, None) => Ok(EchStatus {
+                mode: mode.as_str().into(),
                 ready: false,
                 config_domain: None,
                 bootstrap_doh: None,
@@ -810,6 +886,32 @@ mod tests {
 
         http.clear_tls_fallback("example.com");
         assert_eq!(http.tls_fallback_mode("example.com").unwrap(), None);
+    }
+
+    #[test]
+    fn switches_between_strict_partial_and_direct_modes() {
+        let http = HttpClient::default();
+        assert_eq!(http.ech_status().unwrap().mode, "ech");
+        assert!(!http.ech_status().unwrap().ready);
+
+        // Switching to partial before bootstrap marks mode=partial, ready=false.
+        let partial = http.ech_set_mode("partial").unwrap();
+        assert_eq!(partial.mode, "partial");
+        assert!(!partial.ready);
+
+        // Plain TLS fallback cached in partial mode is cleared when switching back to strict.
+        http.cache_tls_fallback("example.com", TlsFallback::Plain)
+            .unwrap();
+        let strict = http.ech_set_mode("ech").unwrap();
+        assert_eq!(strict.mode, "ech");
+        assert_eq!(http.tls_fallback_mode("example.com").unwrap(), None);
+
+        // Direct mode is immediately ready.
+        let direct = http.ech_set_mode("direct").unwrap();
+        assert_eq!(direct.mode, "direct");
+        assert!(direct.ready);
+
+        assert!(http.ech_set_mode("proxy").is_err());
     }
 
     #[test]

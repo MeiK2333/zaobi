@@ -40,7 +40,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await app.clock!.runFor(600);
     }
 
-    expect(app.texts()).toContain("链路已加密");
+    expect(app.texts()).toContain("严格加密");
     expect(app.texts()).toContain("发现");
     expect(app.texts()).toContain("书架");
     expect(app.texts()).toContain("历史");
@@ -57,6 +57,13 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await app.press("id:nav-settings");
     expect(app.texts()).toContain("网络连接");
+    expect(app.texts()).toContain("严格加密");
+    expect(app.texts()).toContain("基础加密");
+    expect(app.texts()).toContain("直连");
+    await app.press("id:settings-mode-partial");
+    expect(app.texts()).toContain("你的运营商有可能看到你访问的站点");
+    await app.press("id:settings-mode-strict");
+    expect(app.texts()).toContain("你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问");
     expect(app.texts()).toContain("离线下载");
     expect(app.texts()).toContain("数据备份与恢复");
     await app.press("id:settings-backup-import-text");
@@ -84,7 +91,7 @@ test("4-stage ECH startup renders in English for en-US locale", async () => {
     await app.clock!.runFor(600);
   }
 
-  expect(app.texts()).toContain("Encrypted connection");
+  expect(app.texts()).toContain("Strict encryption");
   expect(app.texts()).toContain("Discover");
 });
 
@@ -104,7 +111,7 @@ test("startup failure shows error and recovers on retry", async () => {
 
   await app.press("id:startup-retry");
   await app.clock!.runFor(2400);
-  expect(app.texts()).toContain("链路已加密");
+  expect(app.texts()).toContain("严格加密");
 });
 
 test("startup failure allows skipping to direct mode", async () => {
@@ -121,7 +128,7 @@ test("startup failure allows skipping to direct mode", async () => {
 
   await app.press("id:startup-skip");
   await app.clock!.runFor(50);
-  expect(app.texts()).toContain("直连，未加密");
+  expect(app.texts()).toContain("直连");
 });
 
 test("fast backend stages still respect minimum display time per step", async () => {
@@ -139,7 +146,7 @@ test("fast backend stages still respect minimum display time per step", async ()
     await app.clock!.runFor(320);
   }
 
-  expect(app.texts()).toContain("链路已加密");
+  expect(app.texts()).toContain("严格加密");
 });
 
 test("narrow viewport renders compact bottom navigation shell", async () => {
@@ -219,7 +226,11 @@ for (const viewport of [
   });
 }
 
-test("native Ech bridge switches to direct mode and reports status", async () => {
+test("native Ech bridge switches between strict, partial, and direct modes", async () => {
+  const partial = await Ech.setMode("partial");
+  expect(partial.mode).toBe("partial");
+  const strict = await Ech.setMode("ech");
+  expect(strict.mode).toBe("ech");
   await Ech.useDirect();
   const status = await Ech.getStatus();
   expect(status.mode).toBe("direct");

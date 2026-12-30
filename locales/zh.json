@@ -14,8 +14,14 @@
   },
   "network": {
     "status": {
-      "echReady": "DoH + ECH 已就绪（%{count} 个 CF 网段）",
-      "directMode": "直连模式（已跳过 ECH）"
+      "strict": "严格加密",
+      "partial": "基础加密",
+      "direct": "直连",
+      "description": {
+        "strict": "你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问",
+        "partial": "你的运营商有可能看到你访问的站点",
+        "direct": "请求可能被拦截或篡改"
+      }
     }
   },
   "ui": {

@@ -1,6 +1,11 @@
 import { computed, signal, View } from "nsh";
 import { t } from "nsh/i18n";
-import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
+import {
+  type EchStartupDriver,
+  type EchStatus,
+  type NetworkMode,
+  nativeEchDriver,
+} from "../core/bridge";
 import { loadSavedLocale } from "../core/i18n";
 import { refreshStore } from "../core/store";
 import { loadSavedAppearance } from "../core/theme";
@@ -32,7 +37,7 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   const loading = computed(() => status() === null);
   let runId = 0;
 
-  async function runStartup() {
+  async function runStartup(targetMode: "ech" | "partial" = "ech") {
     const currentRun = ++runId;
     error.set(null);
     status.set(null);
@@ -62,7 +67,12 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
         }
 
         if (i === stagePromises.length - 1) {
-          status.set(result as EchStatus);
+          let finalStatus = result as EchStatus;
+          if (targetMode !== "ech" && driver.setMode) {
+            finalStatus = await driver.setMode(targetMode);
+            if (runId !== currentRun) return;
+          }
+          status.set(finalStatus);
         }
       }
     } catch (err) {
@@ -91,6 +101,34 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
     }
   }
 
+  async function selectNetworkMode(mode: NetworkMode) {
+    if (mode === "direct") {
+      await skipToDirect();
+      return;
+    }
+
+    if (driver.setMode) {
+      try {
+        const nextStatus = await driver.setMode(mode);
+        if (nextStatus.ready) {
+          status.set(nextStatus);
+          return;
+        }
+      } catch {
+        // Fall through to full 4-stage bootstrap.
+      }
+      await runStartup(mode);
+      return;
+    }
+
+    const current = status();
+    if (current && current.mode !== "direct") {
+      status.set({ ...current, mode });
+    } else {
+      await runStartup(mode);
+    }
+  }
+
   void loadSavedLocale();
   void loadSavedAppearance();
   void refreshStore().catch(() => undefined);
@@ -112,8 +150,10 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
       ) : (
         <AppShell
           status={status()!}
-          onReconnectEch={() => void runStartup()}
-          onSwitchDirect={() => void skipToDirect()}
+          onSelectNetworkMode={(mode) => void selectNetworkMode(mode)}
+          onReconnectEch={() =>
+            void runStartup(status()?.mode === "partial" ? "partial" : "ech")
+          }
         />
       )}
     </View>

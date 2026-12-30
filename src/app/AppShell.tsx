@@ -1,8 +1,9 @@
-import { effect, platform, signal, Text, View, windowSize } from "nsh";
+import { effect, platform, signal, View, windowSize } from "nsh";
 import { Menu, titleBar } from "nsh/desktop";
-import type { EchStatus } from "../core/bridge";
+import type { EchStatus, NetworkMode } from "../core/bridge";
 import { t } from "../core/i18n";
 import type { AppTab, Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
+import { NetworkStatusBadge } from "../components/NetworkStatusBadge";
 import { AuthorTagPage } from "../pages/AuthorTagPage";
 import { DetailPage } from "../pages/DetailPage";
 import { DiscoverPage } from "../pages/DiscoverPage";
@@ -13,12 +14,12 @@ import { SpikePage } from "../pages/SpikePage";
 import { IllustrationViewer } from "../readers/illustration/IllustrationViewer";
 import { MangaReader } from "../readers/manga/MangaReader";
 import { NovelReader } from "../readers/novel/NovelReader";
-import { Badge, Gallery, type IconName, ListItem, Separator, Tab, Tabs } from "../ui";
+import { Gallery, type IconName, ListItem, Separator, Tab, Tabs } from "../ui";
 
 export interface AppShellProps {
   status: EchStatus;
+  onSelectNetworkMode: (mode: NetworkMode) => void;
   onReconnectEch: () => void;
-  onSwitchDirect: () => void;
 }
 
 type OverlayRoute =
@@ -97,12 +98,6 @@ export function AppShell(props: AppShellProps) {
   });
 
   const isWideLayout = () => windowSize().width >= 768;
-  const isEch = () => props.status.mode === "ech";
-  const modeLabel = () =>
-    isEch()
-      ? t("network.status.echReady", { count: props.status.cfCidrCount })
-      : t("network.status.directMode");
-
   const openDetail = (item: MediaItem) => pushRoute({ kind: "detail", item });
 
   const renderContent = () => {
@@ -193,8 +188,8 @@ export function AppShell(props: AppShellProps) {
         return (
           <SettingsPage
             status={props.status}
+            onSelectNetworkMode={props.onSelectNetworkMode}
             onReconnectEch={props.onReconnectEch}
-            onSwitchDirect={props.onSwitchDirect}
             onOpenGallery={() => pushRoute({ kind: "gallery" })}
             onOpenSpike={() => pushRoute({ kind: "spike" })}
           />
@@ -220,14 +215,8 @@ export function AppShell(props: AppShellProps) {
                   desktop={{ windowDrag: true }}
                   style={{ height: titleBar().height, paddingLeft: titleBar().left }}
                   class="justify-center px-2"
-                >
-                  <Text class="text-sm font-semibold text-foreground">zaobi</Text>
-                </View>
-              ) : (
-                <View class="px-2 py-2">
-                  <Text class="text-base font-semibold text-foreground">zaobi</Text>
-                </View>
-              )}
+                />
+              ) : null}
 
               {NAV_ITEMS.map((item) => (
                 <ListItem
@@ -242,12 +231,7 @@ export function AppShell(props: AppShellProps) {
 
             <View class="p-3 gap-2">
               <Separator />
-              <Badge
-                testID="shell-network-mode"
-                label={modeLabel()}
-                tone={isEch() ? "success" : "warning"}
-                icon={isEch() ? "shield-check" : "wifi-off"}
-              />
+              <NetworkStatusBadge status={props.status} testID="shell-network-mode" />
             </View>
           </View>
 

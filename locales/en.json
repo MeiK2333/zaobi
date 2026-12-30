@@ -14,8 +14,14 @@
   },
   "network": {
     "status": {
-      "echReady": "DoH + ECH ready (%{count} CF ranges)",
-      "directMode": "Direct mode (ECH skipped)"
+      "strict": "Strict encryption",
+      "partial": "Basic encryption",
+      "direct": "Direct",
+      "description": {
+        "strict": "Your ISP cannot see which sites you visit, but some unsupported sites may be unavailable",
+        "partial": "Your ISP may be able to see which sites you visit",
+        "direct": "Requests may be intercepted or tampered with"
+      }
     }
   },
   "ui": {

@@ -1,6 +1,6 @@
 import { platform, Scroll, signal, Text, View } from "nsh";
 import { exportBackup, importBackupFromFile, importBackupFromText } from "../core/backup";
-import { ImageCache, type EchStatus, type ImageCacheStats } from "../core/bridge";
+import { ImageCache, type EchStatus, type ImageCacheStats, type NetworkMode } from "../core/bridge";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
 import {
   downloadTasks,
@@ -10,6 +10,11 @@ import {
 } from "../core/store";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
 import type { DownloadStatus } from "../core/types";
+import {
+  NetworkStatusBadge,
+  networkSecurity,
+  networkSecurityDescription,
+} from "../components/NetworkStatusBadge";
 import {
   Badge,
   Button,
@@ -24,8 +29,8 @@ import {
 
 export interface SettingsPageProps {
   status: EchStatus;
+  onSelectNetworkMode: (mode: NetworkMode) => void;
   onReconnectEch: () => void;
-  onSwitchDirect: () => void;
   onOpenGallery: () => void;
   onOpenSpike: () => void;
 }
@@ -55,11 +60,8 @@ export function SettingsPage(props: SettingsPageProps) {
   const backupError = signal<string | null>(null);
   const busyBackup = signal(false);
 
-  const isEch = () => props.status.mode === "ech";
-  const modeLabel = () =>
-    isEch()
-      ? t("network.status.echReady", { count: props.status.cfCidrCount })
-      : t("network.status.directMode");
+  const activeSecurity = () => networkSecurity(props.status.mode);
+  const networkDescription = () => networkSecurityDescription(activeSecurity());
 
   async function refreshCacheStats() {
     try {
@@ -153,34 +155,43 @@ export function SettingsPage(props: SettingsPageProps) {
         <View class="gap-2">
           <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.network")}</Text>
           <Surface variant="card" class="gap-3">
-            <Badge
-              testID="network-mode"
-              label={modeLabel()}
-              tone={isEch() ? "success" : "warning"}
-              icon={isEch() ? "shield-check" : "wifi-off"}
-            />
-            <View class="flex-row flex-wrap items-center gap-2">
-              <Button
-                testID="settings-reconnect-ech"
-                variant="outline"
-                size="sm"
-                leadingIcon="refresh-cw"
-                onPress={props.onReconnectEch}
-              >
-                {t("settings.network.reconnectEch")}
-              </Button>
-              {isEch() ? (
+            <NetworkStatusBadge status={props.status} testID="network-mode" />
+            <ToggleGroup accessibilityLabel={t("settings.section.network")}>
+              <Toggle
+                testID="settings-mode-strict"
+                label={t("network.status.strict")}
+                pressed={activeSecurity() === "strict"}
+                onChange={() => props.onSelectNetworkMode("ech")}
+              />
+              <Toggle
+                testID="settings-mode-partial"
+                label={t("network.status.partial")}
+                pressed={activeSecurity() === "partial"}
+                onChange={() => props.onSelectNetworkMode("partial")}
+              />
+              <Toggle
+                testID="settings-mode-direct"
+                label={t("network.status.direct")}
+                pressed={activeSecurity() === "direct"}
+                onChange={() => props.onSelectNetworkMode("direct")}
+              />
+            </ToggleGroup>
+            <Text testID="network-mode-description" class="text-sm text-muted-foreground">
+              {networkDescription()}
+            </Text>
+            {activeSecurity() !== "direct" ? (
+              <View class="flex-row flex-wrap items-center gap-2">
                 <Button
-                  testID="settings-use-direct"
-                  variant="ghost"
+                  testID="settings-reconnect-ech"
+                  variant="outline"
                   size="sm"
-                  leadingIcon="wifi-off"
-                  onPress={props.onSwitchDirect}
+                  leadingIcon="refresh-cw"
+                  onPress={props.onReconnectEch}
                 >
-                  {t("settings.network.useDirect")}
+                  {t("settings.network.reconnectEch")}
                 </Button>
-              ) : null}
-            </View>
+              </View>
+            ) : null}
           </Surface>
         </View>
 
