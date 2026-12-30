@@ -608,3 +608,21 @@ test("Pixiv Novel source adapter parses top list, series, inline images, and i.p
     { type: "text", text: "尾声。" },
   ]);
 });
+
+test("Discover list preserves loaded items after entering DetailPage and pressing Back", async () => {
+  const app = await open("./test/discover_persist.fixture.tsx", {
+    width: 1024,
+    height: 768,
+    locale: "zh-CN",
+  });
+
+  await app.press("id:discover-source-mock-novel");
+  expect(app.texts()).toContain("Persistent Novel Title");
+
+  await app.press("id:media-card-mock-novel:book-1");
+  expect(app.texts()).toContain("Detail summary");
+  expect(app.texts()).toContain("Chapter 1");
+
+  await app.press("id:detail-back");
+  expect(app.texts()).toContain("Persistent Novel Title");
+});

@@ -1,8 +1,27 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { Scroll, Text, View } from "nsh";
 import { MediaCard } from "../components/MediaCard";
+import {
+  activeDiscoverSource,
+  availableDiscoverSources,
+  discoverError,
+  discoverHasFetched,
+  discoverHasNext,
+  discoverItems,
+  discoverKind,
+  discoverLoading,
+  discoverNextCursor,
+  discoverQuery,
+  discoverScrollY,
+  discoverTab,
+  fetchDiscoverList,
+  selectDiscoverSource,
+  setDiscoverKind,
+  setDiscoverQuery,
+  setDiscoverScrollY,
+  setDiscoverTab,
+} from "../core/discoverStore";
 import { t } from "../core/i18n";
 import type { MediaItem, MediaKindFilter } from "../core/types";
-import { listSources } from "../sources/registry";
 import { Button, Empty, Input, Spinner, Toggle, ToggleGroup } from "../ui";
 
 export interface DiscoverPageProps {
@@ -10,67 +29,18 @@ export interface DiscoverPageProps {
 }
 
 export function DiscoverPage(props: DiscoverPageProps = {}) {
-  const kind = signal<MediaKindFilter>("all");
-  const selectedSourceId = signal<string | null>(null);
-  const tab = signal<"popular" | "latest">("popular");
-  const query = signal("");
-  const items = signal<MediaItem[]>([]);
-  const loading = signal(false);
-  const error = signal<string | null>(null);
-  const hasNext = signal(false);
-  const nextCursor = signal<string | undefined>(undefined);
-  const hasFetched = signal(false);
-  let runId = 0;
-
-  const availableSources = computed(() => listSources(kind()));
-  const activeSource = computed(() => {
-    const list = availableSources();
-    const chosen = selectedSourceId();
-    return list.find((s) => s.id === chosen) ?? list[0] ?? null;
-  });
-
-  async function fetchList(cursor?: string) {
-    const source = activeSource();
-    if (!source) {
-      items.set([]);
-      hasNext.set(false);
-      return;
-    }
-    const targetKind = kind() === "all" ? source.kinds[0] : kind();
-    const currentRun = ++runId;
-    loading.set(true);
-    error.set(null);
-    hasFetched.set(true);
-    try {
-      const q = query().trim();
-      const result = q
-        ? await source.search(targetKind, q, cursor)
-        : await source.discover(targetKind, tab(), cursor);
-      if (currentRun !== runId) return;
-      items.set(cursor ? [...items(), ...result.items] : result.items);
-      hasNext.set(result.hasNext);
-      nextCursor.set(result.nextCursor);
-    } catch (err) {
-      if (currentRun !== runId) return;
-      error.set(err instanceof Error ? err.message : String(err));
-    } finally {
-      if (currentRun === runId) loading.set(false);
-    }
-  }
-
   return (
-    <Scroll class="flex-1 w-full bg-background">
+    <Scroll
+      class="flex-1 w-full bg-background"
+      contentOffset={{ y: discoverScrollY() }}
+      onScrollEnd={({ offset }) => setDiscoverScrollY(offset.y)}
+    >
       <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
         <View class="flex-row flex-wrap items-center justify-between gap-3">
           <Text class="text-2xl font-semibold text-foreground">{t("discover.title")}</Text>
           <MediaKindFilterBar
-            value={kind()}
-            onChange={(next) => {
-              kind.set(next);
-              selectedSourceId.set(null);
-              items.set([]);
-              hasFetched.set(false);
-            }}
+            value={discoverKind()}
+            onChange={(next) => setDiscoverKind(next)}
             testIDPrefix="discover-filter"
           />
         </View>
@@ -79,35 +49,32 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
           <View class="flex-1 min-w-52">
             <Input
               testID="discover-search"
-              value={query()}
+              value={discoverQuery()}
               placeholder={t("discover.searchPlaceholder")}
-              onChange={({ value }) => query.set(value)}
-              onSubmit={() => void fetchList()}
+              onChange={({ value }) => setDiscoverQuery(value)}
+              onSubmit={() => void fetchDiscoverList()}
             />
           </View>
           <Button
             testID="discover-search-btn"
             variant="primary"
             leadingIcon="search"
-            loading={loading()}
-            onPress={() => void fetchList()}
+            loading={discoverLoading()}
+            onPress={() => void fetchDiscoverList()}
           >
             {t("common.search")}
           </Button>
         </View>
 
-        {availableSources().length > 0 ? (
+        {availableDiscoverSources().length > 0 ? (
           <View class="flex-row flex-wrap items-center justify-between gap-2">
             <ToggleGroup accessibilityLabel={t("discover.title")}>
-              {availableSources().map((source) => (
+              {availableDiscoverSources().map((source) => (
                 <Toggle
                   testID={`discover-source-${source.id}`}
                   label={source.name}
-                  pressed={activeSource()?.id === source.id}
-                  onChange={() => {
-                    selectedSourceId.set(source.id);
-                    void fetchList();
-                  }}
+                  pressed={activeDiscoverSource()?.id === source.id}
+                  onChange={() => selectDiscoverSource(source.id)}
                 />
               ))}
             </ToggleGroup>
@@ -116,54 +83,48 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
               <Toggle
                 testID="discover-tab-popular"
                 label={t("discover.tabPopular")}
-                pressed={tab() === "popular"}
-                onChange={() => {
-                  tab.set("popular");
-                  void fetchList();
-                }}
+                pressed={discoverTab() === "popular"}
+                onChange={() => setDiscoverTab("popular")}
               />
               <Toggle
                 testID="discover-tab-latest"
                 label={t("discover.tabLatest")}
-                pressed={tab() === "latest"}
-                onChange={() => {
-                  tab.set("latest");
-                  void fetchList();
-                }}
+                pressed={discoverTab() === "latest"}
+                onChange={() => setDiscoverTab("latest")}
               />
             </ToggleGroup>
           </View>
         ) : null}
 
-        {availableSources().length === 0 ? (
+        {availableDiscoverSources().length === 0 ? (
           <Empty
             icon="compass"
             title={t("discover.emptyTitle")}
             description={t("discover.emptyDescription")}
           />
-        ) : loading() && items().length === 0 ? (
+        ) : discoverLoading() && discoverItems().length === 0 ? (
           <View class="items-center justify-center py-10 gap-2">
             <Spinner />
             <Text class="text-sm text-muted-foreground">{t("ui.spinner.loading")}</Text>
           </View>
-        ) : error() && items().length === 0 ? (
+        ) : discoverError() && discoverItems().length === 0 ? (
           <Empty
             icon="alert-circle"
             title={t("reader.loadFailed")}
-            description={error()!}
+            description={discoverError()!}
             action={
-              <Button variant="outline" onPress={() => void fetchList()}>
+              <Button variant="outline" onPress={() => void fetchDiscoverList()}>
                 {t("startup.action.retry")}
               </Button>
             }
           />
-        ) : items().length === 0 ? (
+        ) : discoverItems().length === 0 ? (
           <Empty
             icon="compass"
-            title={hasFetched() ? t("discover.noResults") : activeSource()!.name}
+            title={discoverHasFetched() ? t("discover.noResults") : activeDiscoverSource()!.name}
             description={t("discover.searchPlaceholder")}
             action={
-              <Button testID="discover-load-btn" variant="outline" onPress={() => void fetchList()}>
+              <Button testID="discover-load-btn" variant="outline" onPress={() => void fetchDiscoverList()}>
                 {t("common.refresh")}
               </Button>
             }
@@ -171,7 +132,7 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
         ) : (
           <View class="gap-4">
             <View class="flex-row flex-wrap gap-3">
-              {items().map((item) => (
+              {discoverItems().map((item) => (
                 <View class="w-44">
                   <MediaCard
                     item={item}
@@ -181,13 +142,13 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
               ))}
             </View>
 
-            {hasNext() ? (
+            {discoverHasNext() ? (
               <View class="items-center">
                 <Button
                   testID="discover-load-more"
                   variant="outline"
-                  loading={loading()}
-                  onPress={() => void fetchList(nextCursor())}
+                  loading={discoverLoading()}
+                  onPress={() => void fetchDiscoverList(discoverNextCursor())}
                 >
                   {t("discover.loadMore")}
                 </Button>

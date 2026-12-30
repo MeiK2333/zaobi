@@ -1,3 +1,4 @@
+import { signal } from "nsh";
 import type { MediaKind } from "../core/types";
 import { createPixivSource } from "./illustration/pixiv";
 import { createMangaCopySource } from "./manga/mangacopy";
@@ -10,6 +11,8 @@ const BUILTIN_SOURCES: SourceAdapter[] = [
   createPixivNovelSource(),
 ];
 
+const _version = signal(0);
+
 export function registerSource(adapter: SourceAdapter): void {
   const existingIdx = BUILTIN_SOURCES.findIndex((s) => s.id === adapter.id);
   if (existingIdx >= 0) {
@@ -17,13 +20,16 @@ export function registerSource(adapter: SourceAdapter): void {
   } else {
     BUILTIN_SOURCES.push(adapter);
   }
+  _version.update((v) => v + 1);
 }
 
 export function listSources(kind?: MediaKind | "all"): SourceAdapter[] {
+  void _version();
   if (!kind || kind === "all") return [...BUILTIN_SOURCES];
   return BUILTIN_SOURCES.filter((source) => source.kinds.includes(kind));
 }
 
 export function getSource(sourceId: string): SourceAdapter | undefined {
+  void _version();
   return BUILTIN_SOURCES.find((source) => source.id === sourceId);
 }
