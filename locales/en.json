@@ -30,8 +30,71 @@
     "back": "Back",
     "cancel": "Cancel",
     "done": "Done",
+    "refresh": "Refresh",
+    "search": "Search",
     "openGallery": "UI gallery",
     "openSpike": "Image pipeline spike"
+  },
+  "nav": {
+    "discover": "Discover",
+    "library": "Library",
+    "history": "History",
+    "settings": "Settings",
+    "navigation": "Navigation",
+    "menu": {
+      "navigate": "Go",
+      "view": "View"
+    }
+  },
+  "media": {
+    "filterLabel": "Filter by media type",
+    "all": "All",
+    "novel": "Novel",
+    "manga": "Manga",
+    "illustration": "Illustration"
+  },
+  "discover": {
+    "title": "Discover",
+    "searchPlaceholder": "Search titles, authors, or tags…",
+    "emptyTitle": "No content sources connected yet",
+    "emptyDescription": "Public manga, illustration, and novel sources will be connected next."
+  },
+  "library": {
+    "title": "Library",
+    "emptyTitle": "Library is empty",
+    "emptyDescription": "Browse Discover and save works to your library to pick up where you left off.",
+    "goDiscover": "Go to Discover"
+  },
+  "history": {
+    "title": "History",
+    "emptyTitle": "No reading history",
+    "emptyDescription": "Your recently read works and reading positions will appear here automatically.",
+    "goDiscover": "Go to Discover"
+  },
+  "settings": {
+    "title": "Settings",
+    "section": {
+      "network": "Network",
+      "appearance": "Appearance & language",
+      "storage": "Storage & cache",
+      "developer": "Developer tools"
+    },
+    "network": {
+      "reconnectEch": "Reconnect DoH + ECH",
+      "useDirect": "Switch to direct mode"
+    },
+    "storage": {
+      "imageCacheTitle": "Disk image cache",
+      "imageCacheSummary": "%{count} files · %{kb} KB",
+      "clearCache": "Clear cache…",
+      "clearDialogTitle": "Clear image cache?",
+      "clearDialogDescription": "Removes cached previews and pages from disk. Your library, history, and offline downloads are kept.",
+      "clearConfirm": "Clear"
+    },
+    "developer": {
+      "gallerySubtitle": "Inspect all design system controls and states",
+      "spikeSubtitle": "Test image cache, virtualized list, and zoom"
+    }
   },
   "spike": {
     "title": "Phase 0 Spike",

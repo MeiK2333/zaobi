@@ -1,10 +1,10 @@
-import { computed, signal, Text, View } from "nsh";
+import { computed, signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
 import { loadSavedLocale } from "../core/i18n";
 import { loadSavedAppearance } from "../core/theme";
-import { SpikePage } from "../pages/SpikePage";
-import { Badge, Button, Gallery, StartupStatus } from "../ui";
+import { StartupStatus } from "../ui";
+import { AppShell } from "./AppShell";
 
 export const STARTUP_STAGE_KEYS = [
   "startup.stage.init",
@@ -95,69 +95,24 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   void runStartup();
 
   return (
-    <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] items-center justify-center gap-4 bg-background">
+    <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-background">
       {loading() ? (
-        <StartupStatus
-          label={t(STARTUP_STAGE_KEYS[step()])}
-          step={step() + 1}
-          total={STARTUP_STAGE_KEYS.length}
-          error={error()}
-          onRetry={() => void runStartup()}
-          onSkip={() => void skipToDirect()}
-        />
-      ) : (
-        <MainPlaceholder status={status()!} />
-      )}
-    </View>
-  );
-}
-
-function MainPlaceholder(props: { status: EchStatus }) {
-  const count = signal(0);
-  const activeTool = signal<"home" | "gallery" | "spike">("home");
-  const isEch = () => props.status.mode === "ech";
-  const modeLabel = () =>
-    isEch()
-      ? t("network.status.echReady", { count: props.status.cfCidrCount })
-      : t("network.status.directMode");
-
-  return (
-    <View class="flex-1 w-full items-center justify-center">
-      {activeTool() === "gallery" ? (
-        <Gallery onClose={() => activeTool.set("home")} />
-      ) : activeTool() === "spike" ? (
-        <SpikePage onClose={() => activeTool.set("home")} />
-      ) : (
-        <View class="items-center gap-4">
-          <Badge
-            testID="network-mode"
-            label={modeLabel()}
-            tone={isEch() ? "success" : "warning"}
-            icon={isEch() ? "shield-check" : "wifi-off"}
+        <View class="flex-1 items-center justify-center">
+          <StartupStatus
+            label={t(STARTUP_STAGE_KEYS[step()])}
+            step={step() + 1}
+            total={STARTUP_STAGE_KEYS.length}
+            error={error()}
+            onRetry={() => void runStartup()}
+            onSkip={() => void skipToDirect()}
           />
-          <Text class="text-3xl font-semibold text-foreground tabular-nums">{count()}</Text>
-          <View class="flex-row flex-wrap items-center justify-center gap-3">
-            <Button variant="primary" size="lg" onPress={() => count.update((c) => c + 1)}>
-              Tap
-            </Button>
-            <Button
-              testID="open-gallery"
-              variant="outline"
-              size="lg"
-              onPress={() => activeTool.set("gallery")}
-            >
-              {t("common.openGallery")}
-            </Button>
-            <Button
-              testID="open-spike"
-              variant="outline"
-              size="lg"
-              onPress={() => activeTool.set("spike")}
-            >
-              {t("common.openSpike")}
-            </Button>
-          </View>
         </View>
+      ) : (
+        <AppShell
+          status={status()!}
+          onReconnectEch={() => void runStartup()}
+          onSwitchDirect={() => void skipToDirect()}
+        />
       )}
     </View>
   );

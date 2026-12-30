@@ -20,6 +20,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     const app = await open("./test/startup.fixture.tsx", {
       clock: {},
       colorScheme,
+      width: 1024,
+      height: 768,
       locale: "zh-CN",
       storage: { scenario: "success" },
     });
@@ -34,21 +36,33 @@ for (const colorScheme of ["light", "dark"] as const) {
     }
 
     expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
-    expect(app.texts()).toContain("0");
-    await app.press("Tap");
-    await app.press("Tap");
-    expect(app.texts()).toContain("2");
+    expect(app.texts()).toContain("发现");
+    expect(app.texts()).toContain("书架");
+    expect(app.texts()).toContain("历史");
+    expect(app.texts()).toContain("设置");
 
+    await app.press("id:nav-library");
+    expect(app.texts()).toContain("书架为空");
+    await app.press("id:library-go-discover");
+    expect(app.texts()).toContain("暂无已接入的内容源");
+
+    await app.press("id:nav-history");
+    expect(app.texts()).toContain("暂无阅读历史");
+
+    await app.press("id:nav-settings");
+    expect(app.texts()).toContain("网络连接");
     await app.press("id:open-gallery");
     expect(app.texts()).toContain("凿壁设计系统评审页");
     await app.press("id:gallery-close");
-    expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
+    expect(app.texts()).toContain("网络连接");
   });
 }
 
 test("4-stage ECH startup renders in English for en-US locale", async () => {
   const app = await open("./test/startup.fixture.tsx", {
     clock: {},
+    width: 1024,
+    height: 768,
     locale: "en-US",
     storage: { scenario: "success" },
   });
@@ -60,11 +74,14 @@ test("4-stage ECH startup renders in English for en-US locale", async () => {
   }
 
   expect(app.texts()).toContain("DoH + ECH ready (22 CF ranges)");
+  expect(app.texts()).toContain("Discover");
 });
 
 test("startup failure shows error and recovers on retry", async () => {
   const app = await open("./test/startup.fixture.tsx", {
     clock: {},
+    width: 1024,
+    height: 768,
     locale: "zh-CN",
     storage: { scenario: "fail-then-retry" },
   });
@@ -82,6 +99,8 @@ test("startup failure shows error and recovers on retry", async () => {
 test("startup failure allows skipping to direct mode", async () => {
   const app = await open("./test/startup.fixture.tsx", {
     clock: {},
+    width: 1024,
+    height: 768,
     locale: "zh-CN",
     storage: { scenario: "fail-then-skip" },
   });
@@ -97,6 +116,8 @@ test("startup failure allows skipping to direct mode", async () => {
 test("fast backend stages still respect minimum display time per step", async () => {
   const app = await open("./test/startup.fixture.tsx", {
     clock: {},
+    width: 1024,
+    height: 768,
     locale: "zh-CN",
     storage: { scenario: "instant" },
   });
@@ -108,6 +129,21 @@ test("fast backend stages still respect minimum display time per step", async ()
   }
 
   expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
+});
+
+test("narrow viewport renders compact bottom navigation shell", async () => {
+  const app = await open("./test/startup.fixture.tsx", {
+    clock: {},
+    width: 390,
+    height: 844,
+    locale: "zh-CN",
+    storage: { scenario: "instant" },
+  });
+  await app.clock!.runFor(1600);
+  expect(app.texts()).toContain("发现");
+  expect(app.texts()).toContain("书架");
+  await app.press("id:nav-settings");
+  expect(app.texts()).toContain("网络连接");
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

@@ -30,8 +30,71 @@
     "back": "返回",
     "cancel": "取消",
     "done": "完成",
+    "refresh": "刷新",
+    "search": "搜索",
     "openGallery": "UI 组件库",
     "openSpike": "图片管线验证"
+  },
+  "nav": {
+    "discover": "发现",
+    "library": "书架",
+    "history": "历史",
+    "settings": "设置",
+    "navigation": "主导航",
+    "menu": {
+      "navigate": "前往",
+      "view": "视图"
+    }
+  },
+  "media": {
+    "filterLabel": "内容类型筛选",
+    "all": "全部",
+    "novel": "小说",
+    "manga": "漫画",
+    "illustration": "插画"
+  },
+  "discover": {
+    "title": "发现",
+    "searchPlaceholder": "搜索作品标题、作者或标签…",
+    "emptyTitle": "暂无已接入的内容源",
+    "emptyDescription": "即将接入公开漫画、插画与小说源，敬请期待。"
+  },
+  "library": {
+    "title": "书架",
+    "emptyTitle": "书架为空",
+    "emptyDescription": "在发现页浏览并将喜欢的作品加入书架，即可在此快速继续阅读。",
+    "goDiscover": "去发现"
+  },
+  "history": {
+    "title": "历史",
+    "emptyTitle": "暂无阅读历史",
+    "emptyDescription": "打开任意作品阅读后，进度与历史记录会自动保存在本地。",
+    "goDiscover": "去发现"
+  },
+  "settings": {
+    "title": "设置",
+    "section": {
+      "network": "网络连接",
+      "appearance": "外观与语言",
+      "storage": "存储与缓存",
+      "developer": "开发者工具"
+    },
+    "network": {
+      "reconnectEch": "重新连接加密网络",
+      "useDirect": "切换为直连模式"
+    },
+    "storage": {
+      "imageCacheTitle": "图片磁盘缓存",
+      "imageCacheSummary": "%{count} 张 · %{kb} KB",
+      "clearCache": "清空缓存…",
+      "clearDialogTitle": "清空图片缓存？",
+      "clearDialogDescription": "将删除本地缓存目录中的所有预览图与页面缓存，书架、历史和离线下载不受影响。",
+      "clearConfirm": "清空"
+    },
+    "developer": {
+      "gallerySubtitle": "查看所有设计系统控件与状态",
+      "spikeSubtitle": "测试图片缓存、虚拟化长列表与缩放"
+    }
   },
   "spike": {
     "title": "Phase 0 技术验证",
