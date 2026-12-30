@@ -1,6 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
-import { createDanbooruSource } from "./src/sources/illustration/danbooru";
+import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
 import { createMangaCopySource } from "./src/sources/manga/mangacopy";
 import { createGutendexSource } from "./src/sources/novel/gutendex";
 import type { HttpTransport } from "./src/sources/types";
@@ -50,7 +50,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("书架为空");
     await app.press("id:library-go-discover");
     expect(app.texts()).toContain("拷贝漫画");
-    expect(app.texts()).toContain("Danbooru (Safe)");
+    expect(app.texts()).toContain("Pixiv");
 
     await app.press("id:nav-history");
     expect(app.texts()).toContain("暂无阅读历史");
@@ -348,7 +348,7 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-test("MangaCopy and Danbooru source adapters parse responses via injected transport", async () => {
+test("MangaCopy and Pixiv source adapters parse responses via injected transport", async () => {
   const mockTransport: HttpTransport = {
     async fetch(req) {
       if (req.url.includes("api.mangacopy.com/api/v3/comics?")) {
@@ -386,29 +386,77 @@ test("MangaCopy and Danbooru source adapters parse responses via injected transp
           bodyText: `<script>var cct = '0p0zzpvv.nmn.oop'; var contentKey = '0123456789abcdef1c3fb04fd364e5d6c9396e20f87fb6cc5112389333a0fd5b1bae8543dd657e5af53b25a1f04488f7cceebd237243f05cc162e846f8e13d26a3d436d495c3327e';</script>`,
         };
       }
-      if (req.url.includes("danbooru.donmai.us/posts.json")) {
+      if (req.url.includes("www.pixiv.net/ranking.php")) {
         return {
           status: 200,
           url: req.url,
           headers: {},
-          bodyText: JSON.stringify([
-            {
-              id: 42,
-              tag_string_artist: "sample_artist",
-              tag_string_character: "sample_char",
-              tag_string_general: "sky clouds",
-              preview_file_url: "https://cdn.donmai.us/preview/42.jpg",
-              large_file_url: "https://cdn.donmai.us/sample/42.jpg",
-              file_url: "https://cdn.donmai.us/original/42.png",
-              image_width: 1920,
-              image_height: 1080,
+          bodyText: JSON.stringify({
+            contents: [
+              {
+                illust_id: 123456,
+                title: "星空の風景",
+                url: "https://i.pximg.net/c/240x480/img-master/img/2026/01/01/123456_p0_master1200.jpg",
+                user_id: 999,
+                user_name: "Sample Artist",
+                tags: ["風景", "星空"],
+              },
+            ],
+            next: 2,
+          }),
+        };
+      }
+      if (req.url.includes("www.pixiv.net/ajax/illust/123456?")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: JSON.stringify({
+            error: false,
+            body: {
+              illustId: "123456",
+              illustTitle: "星空の風景",
+              illustComment: "描述<br>第二行",
+              userId: "999",
+              userName: "Sample Artist",
+              urls: {
+                small: "https://i.pximg.net/img-master/123456_small.jpg",
+                regular: "https://i.pximg.net/img-master/123456_p0_master1200.jpg",
+                original: "https://i.pximg.net/img-original/123456_p0.png",
+              },
+              tags: { tags: [{ tag: "風景" }] },
             },
-          ]),
+          }),
+        };
+      }
+      if (req.url.includes("www.pixiv.net/ajax/illust/123456/pages?")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: JSON.stringify({
+            error: false,
+            body: [
+              {
+                urls: {
+                  small: "https://i.pximg.net/img-master/123456_small.jpg",
+                  regular: "https://i.pximg.net/img-master/123456_p0_master1200.jpg",
+                  original: "https://i.pximg.net/img-original/123456_p0.png",
+                },
+                width: 1920,
+                height: 1080,
+              },
+            ],
+          }),
         };
       }
       throw new Error(`unexpected URL: ${req.url}`);
     },
   };
+
+  expect(
+    rewritePixivImageUrl("https://i.pximg.net/img-original/img/2026/a.png"),
+  ).toBe("https://i.pixiv.nl/img-original/img/2026/a.png");
 
   const mangaCopy = createMangaCopySource(mockTransport);
   const mangaPage = await mangaCopy.discover("manga", "popular");
@@ -421,11 +469,17 @@ test("MangaCopy and Danbooru source adapters parse responses via injected transp
   expect(pages[0].url).toBe("https://cdn.mangacopy.com/p1.c800x.webp");
   expect(pages[0].originalUrl).toBe("https://cdn.mangacopy.com/p1.c1500x.webp");
 
-  const danbooru = createDanbooruSource(mockTransport);
-  const illustPage = await danbooru.discover("illustration", "popular");
+  const pixiv = createPixivSource(mockTransport);
+  const illustPage = await pixiv.discover("illustration", "popular");
   expect(illustPage.items.length).toBe(1);
-  expect(illustPage.items[0].id).toBe("danbooru:42");
-  expect(illustPage.items[0].authors[0].name).toBe("sample artist");
+  expect(illustPage.items[0].id).toBe("pixiv:123456");
+  expect(illustPage.items[0].coverUrl).toBe(
+    "https://i.pixiv.nl/c/240x480/img-master/img/2026/01/01/123456_p0_master1200.jpg",
+  );
+  const detail = await pixiv.getDetail("123456");
+  expect(detail.images!.length).toBe(1);
+  expect(detail.images![0].url).toBe("https://i.pixiv.nl/img-master/123456_p0_master1200.jpg");
+  expect(detail.images![0].originalUrl).toBe("https://i.pixiv.nl/img-original/123456_p0.png");
 });
 
 test("MangaReader and IllustrationViewer support mode switching and navigation", async () => {
