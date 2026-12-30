@@ -1,5 +1,7 @@
 import { effect, platform, signal, View, windowSize } from "nsh";
+import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar } from "nsh/desktop";
+import { BackHandler } from "nsh/mobile";
 import type { EchStatus, NetworkMode } from "../core/bridge";
 import { t } from "../core/i18n";
 import type { AppTab, Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
@@ -22,8 +24,8 @@ export interface AppShellProps {
   onReconnectEch: () => void;
 }
 
-type OverlayRoute =
-  | { kind: "none" }
+type ShellRoute =
+  | { kind: "root" }
   | { kind: "gallery" }
   | { kind: "spike" }
   | { kind: "detail"; item: MediaItem }
@@ -48,24 +50,43 @@ const NAV_ITEMS: readonly NavItemConfig[] = [
 
 export function AppShell(props: AppShellProps) {
   const activeTab = signal<AppTab>("discover");
-  const routeStack = signal<OverlayRoute[]>([]);
+  const nav = createNavStack<ShellRoute>([{ kind: "root" }]);
 
-  const currentRoute = (): OverlayRoute => {
-    const stack = routeStack();
-    return stack.length > 0 ? stack[stack.length - 1] : { kind: "none" };
+  const currentRoute = (): ShellRoute => {
+    const routes = nav.routes();
+    return routes[routes.length - 1] ?? { kind: "root" };
   };
 
-  function pushRoute(route: OverlayRoute) {
-    routeStack.update((stack) => [...stack, route]);
+  function pushRoute(route: ShellRoute) {
+    nav.push(route);
   }
 
   function popRoute() {
-    routeStack.update((stack) => stack.slice(0, -1));
+    if (nav.routes().length > 1) {
+      nav.pop();
+    }
   }
 
   function selectTab(tab: AppTab) {
-    routeStack.set([]);
+    if (nav.routes().length > 1) {
+      nav.popToRoot();
+    }
     activeTab.set(tab);
+  }
+
+  // On Android, let NavStack pop pushed pages natively (preserving predictive back),
+  // and return non-discover root tabs to Discover before allowing the app to exit.
+  if (platform.os === "android") {
+    BackHandler.on("press", () => {
+      if (nav.routes().length > 1) {
+        return false;
+      }
+      if (activeTab() !== "discover") {
+        selectTab("discover");
+        return true;
+      }
+      return false;
+    });
   }
 
   // Register desktop application menu wired to the exact same navigation commands.
@@ -100,8 +121,28 @@ export function AppShell(props: AppShellProps) {
   const isWideLayout = () => windowSize().width >= 768;
   const openDetail = (item: MediaItem) => pushRoute({ kind: "detail", item });
 
-  const renderContent = () => {
-    const route = currentRoute();
+  const renderRootTab = () => {
+    switch (activeTab()) {
+      case "discover":
+        return <DiscoverPage onSelectMedia={openDetail} />;
+      case "library":
+        return <LibraryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
+      case "history":
+        return <HistoryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
+      case "settings":
+        return (
+          <SettingsPage
+            status={props.status}
+            onSelectNetworkMode={props.onSelectNetworkMode}
+            onReconnectEch={props.onReconnectEch}
+            onOpenGallery={() => pushRoute({ kind: "gallery" })}
+            onOpenSpike={() => pushRoute({ kind: "spike" })}
+          />
+        );
+    }
+  };
+
+  const renderRoute = (route: ShellRoute) => {
     switch (route.kind) {
       case "gallery":
         return <Gallery onClose={popRoute} />;
@@ -173,26 +214,25 @@ export function AppShell(props: AppShellProps) {
             }
           />
         );
-      case "none":
-        break;
-    }
-
-    switch (activeTab()) {
-      case "discover":
-        return <DiscoverPage onSelectMedia={openDetail} />;
-      case "library":
-        return <LibraryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
-      case "history":
-        return <HistoryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
-      case "settings":
+      case "root":
         return (
-          <SettingsPage
-            status={props.status}
-            onSelectNetworkMode={props.onSelectNetworkMode}
-            onReconnectEch={props.onReconnectEch}
-            onOpenGallery={() => pushRoute({ kind: "gallery" })}
-            onOpenSpike={() => pushRoute({ kind: "spike" })}
-          />
+          <View class="flex-1 w-full">
+            <View class="flex-1 w-full">{renderRootTab()}</View>
+            {!isWideLayout() ? (
+              <View testID="mobile-tab-bar" class="border-t border-border bg-card px-2 py-1.5 items-center">
+                <Tabs accessibilityLabel={t("nav.navigation")} class="w-full justify-around">
+                  {NAV_ITEMS.map((item) => (
+                    <Tab
+                      testID={`nav-${item.id}`}
+                      selected={activeTab() === item.id}
+                      label={t(item.labelKey)}
+                      onPress={() => selectTab(item.id)}
+                    />
+                  ))}
+                </Tabs>
+              </View>
+            ) : null}
+          </View>
         );
     }
   };
@@ -203,60 +243,45 @@ export function AppShell(props: AppShellProps) {
   };
 
   return (
-    <View class="flex-1 w-full bg-background">
-      {isFullscreenReader() ? (
-        <View class="flex-1 w-full">{renderContent()}</View>
-      ) : isWideLayout() ? (
-        <View class="flex-1 w-full flex-row">
-          <View class="w-56 bg-card border-r border-border justify-between">
-            <View class="gap-1 p-3">
-              {titleBar().height > 0 ? (
-                <View
-                  desktop={{ windowDrag: true }}
-                  style={{ height: titleBar().height, paddingLeft: titleBar().left }}
-                  class="justify-center px-2"
-                />
-              ) : null}
+    <View class="flex-1 w-full bg-background flex-row">
+      {isWideLayout() && !isFullscreenReader() ? (
+        <View class="w-56 bg-card border-r border-border justify-between">
+          <View class="gap-1 p-3">
+            {titleBar().height > 0 ? (
+              <View
+                desktop={{ windowDrag: true }}
+                style={{ height: titleBar().height, paddingLeft: titleBar().left }}
+                class="justify-center px-2"
+              />
+            ) : null}
 
-              {NAV_ITEMS.map((item) => (
-                <ListItem
-                  testID={`nav-${item.id}`}
-                  leadingIcon={item.icon}
-                  title={t(item.labelKey)}
-                  selected={activeTab() === item.id && currentRoute().kind === "none"}
-                  onPress={() => selectTab(item.id)}
-                />
-              ))}
-            </View>
-
-            <View class="p-3 gap-2">
-              <Separator />
-              <NetworkStatusBadge status={props.status} testID="shell-network-mode" />
-            </View>
+            {NAV_ITEMS.map((item) => (
+              <ListItem
+                testID={`nav-${item.id}`}
+                leadingIcon={item.icon}
+                title={t(item.labelKey)}
+                selected={activeTab() === item.id && currentRoute().kind === "root"}
+                onPress={() => selectTab(item.id)}
+              />
+            ))}
           </View>
 
-          <View class="flex-1">{renderContent()}</View>
+          <View class="p-3 gap-2">
+            <Separator />
+            <NetworkStatusBadge status={props.status} testID="shell-network-mode" />
+          </View>
         </View>
-      ) : (
-        <View class="flex-1 w-full">
-          <View class="flex-1 w-full">{renderContent()}</View>
+      ) : null}
 
-          {currentRoute().kind === "none" ? (
-            <View testID="mobile-tab-bar" class="border-t border-border bg-card px-2 py-1.5 items-center">
-              <Tabs accessibilityLabel={t("nav.navigation")} class="w-full justify-around">
-                {NAV_ITEMS.map((item) => (
-                  <Tab
-                    testID={`nav-${item.id}`}
-                    selected={activeTab() === item.id}
-                    label={t(item.labelKey)}
-                    onPress={() => selectTab(item.id)}
-                  />
-                ))}
-              </Tabs>
-            </View>
-          ) : null}
-        </View>
-      )}
+      <View class="flex-1 w-full">
+        <NavStack testID="app-nav-stack" state={nav} class="flex-1 w-full">
+          {(route) => (
+            <NavPage headerVisible={false}>
+              {renderRoute(route)}
+            </NavPage>
+          )}
+        </NavStack>
+      </View>
     </View>
   );
 }

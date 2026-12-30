@@ -1,5 +1,5 @@
-import { Scroll, Text, View } from "nsh";
-import { MediaCard } from "../components/MediaCard";
+import { Scroll, Text, View, windowSize } from "nsh";
+import { MediaGrid } from "../components/MediaCard";
 import {
   activeDiscoverSource,
   availableDiscoverSources,
@@ -35,7 +35,13 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
       contentOffset={{ y: discoverScrollY() }}
       onScrollEnd={({ offset }) => setDiscoverScrollY(offset.y)}
     >
-      <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
+      <View
+        class={
+          windowSize().width < 640
+            ? "w-full max-w-5xl self-center px-3 py-4 gap-4"
+            : "w-full max-w-5xl self-center px-5 py-5 gap-4"
+        }
+      >
         <View class="flex-row flex-wrap items-center justify-between gap-3">
           <Text class="text-2xl font-semibold text-foreground">{t("discover.title")}</Text>
           <MediaKindFilterBar
@@ -131,16 +137,10 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
           />
         ) : (
           <View class="gap-4">
-            <View class="flex-row flex-wrap gap-3">
-              {discoverItems().map((item) => (
-                <View class="w-44">
-                  <MediaCard
-                    item={item}
-                    onPress={(selected) => props.onSelectMedia?.(selected)}
-                  />
-                </View>
-              ))}
-            </View>
+            <MediaGrid
+              items={discoverItems()}
+              onSelect={(selected) => props.onSelectMedia?.(selected)}
+            />
 
             {discoverHasNext() ? (
               <View class="items-center">

@@ -23,6 +23,17 @@ registerSource({
           tags: [],
           updatedAt: 1700000000000,
         },
+        {
+          id: "mock-novel:book-2",
+          sourceId: "mock-novel",
+          externalId: "book-2",
+          kind: "novel",
+          title: "Second Mobile Column Title",
+          coverUrl: "asset:/icon.png",
+          authors: [{ id: "a2", name: "Author Two" }],
+          tags: [],
+          updatedAt: 1700000000000,
+        },
       ],
       hasNext: false,
     };

@@ -733,3 +733,32 @@ test("JM source adapter parses discover, search, detail, and chapter pages", asy
   expect(pages.length).toBe(2);
   expect(pages[0].url).toBe("https://cdn-msp.jmapiproxy1.cc/media/photos/350235/00001.webp");
 });
+
+test("mobile viewport shows 2-column MediaGrid and native back pops DetailPage", async () => {
+  const app = await open("./test/discover_persist.fixture.tsx", {
+    width: 390,
+    height: 844,
+    locale: "zh-CN",
+  });
+
+  await app.press("id:discover-filter-novel");
+  await app.press("id:discover-source-mock-novel");
+
+  const cell1 = app.layout("id:media-cell-mock-novel:book-1");
+  const cell2 = app.layout("id:media-cell-mock-novel:book-2");
+  expect(cell1).not.toBeNull();
+  expect(cell2).not.toBeNull();
+  // Both cards must sit side by side on the same row and fill the 390pt viewport evenly.
+  expect(Math.abs(cell1!.y - cell2!.y)).toBeLessThan(4);
+  expect(cell2!.x).toBeGreaterThan(cell1!.x + cell1!.width);
+  expect(Math.abs(cell1!.width - cell2!.width)).toBeLessThan(4);
+  expect(cell1!.width + cell2!.width).toBeGreaterThan(330);
+
+  // Open DetailPage, then trigger native system back (app.back()) to pop back to Discover.
+  await app.press("id:media-card-mock-novel:book-1");
+  expect(app.texts()).toContain("Detail summary");
+
+  await app.back();
+  expect(app.texts()).toContain("Persistent Novel Title");
+  expect(app.texts()).toContain("Second Mobile Column Title");
+});

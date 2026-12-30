@@ -1,5 +1,5 @@
-import { Scroll, signal, Text, View } from "nsh";
-import { MediaCard } from "../components/MediaCard";
+import { Scroll, signal, Text, View, windowSize } from "nsh";
+import { MediaGrid } from "../components/MediaCard";
 import { t } from "../core/i18n";
 import type { MediaItem, NamedRef } from "../core/types";
 import { getSource } from "../sources/registry";
@@ -53,7 +53,13 @@ export function AuthorTagPage(props: AuthorTagPageProps) {
 
   return (
     <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
+      <View
+        class={
+          windowSize().width < 640
+            ? "w-full max-w-5xl self-center px-3 py-4 gap-4"
+            : "w-full max-w-5xl self-center px-5 py-5 gap-4"
+        }
+      >
         <View class="flex-row items-center gap-3">
           <Button testID="author-tag-back" variant="outline" size="sm" onPress={props.onBack}>
             {t("common.back")}
@@ -83,13 +89,7 @@ export function AuthorTagPage(props: AuthorTagPageProps) {
           <Empty icon="compass" title={t("discover.noResults")} description={props.target.name} />
         ) : (
           <View class="gap-4">
-            <View class="flex-row flex-wrap gap-3">
-              {items().map((item) => (
-                <View class="w-44">
-                  <MediaCard item={item} onPress={props.onSelectMedia} />
-                </View>
-              ))}
-            </View>
+            <MediaGrid items={items()} onSelect={props.onSelectMedia} />
             {hasNext() ? (
               <View class="items-center">
                 <Button
