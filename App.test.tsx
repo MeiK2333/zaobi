@@ -625,4 +625,9 @@ test("Discover list preserves loaded items after entering DetailPage and pressin
 
   await app.press("id:detail-back");
   expect(app.texts()).toContain("Persistent Novel Title");
+
+  // Switching to another source immediately clears the previous list while loading
+  await app.press("id:discover-source-mock-slow");
+  expect(app.texts()).not.toContain("Persistent Novel Title");
+  expect(app.texts()).toContain("加载中");
 });

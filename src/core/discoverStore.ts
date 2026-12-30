@@ -91,14 +91,28 @@ export function setDiscoverKind(next: MediaKindFilter): void {
 }
 
 export function selectDiscoverSource(sourceId: string): void {
-  _selectedSourceId.set(sourceId);
-  _scrollY.set(0);
+  if (_selectedSourceId() === sourceId && _items().length > 0) return;
+  batch(() => {
+    _selectedSourceId.set(sourceId);
+    _items.set([]);
+    _error.set(null);
+    _hasNext.set(false);
+    _nextCursor.set(undefined);
+    _scrollY.set(0);
+  });
   void fetchDiscoverList();
 }
 
 export function setDiscoverTab(next: DiscoverSortTab): void {
-  _tab.set(next);
-  _scrollY.set(0);
+  if (_tab() === next && _items().length > 0) return;
+  batch(() => {
+    _tab.set(next);
+    _items.set([]);
+    _error.set(null);
+    _hasNext.set(false);
+    _nextCursor.set(undefined);
+    _scrollY.set(0);
+  });
   void fetchDiscoverList();
 }
 
@@ -116,6 +130,12 @@ export async function fetchDiscoverList(cursor?: string): Promise<void> {
   const targetKind = _kind() === "all" ? source.kinds[0] : _kind();
   const currentRun = ++runId;
   batch(() => {
+    if (!cursor) {
+      _items.set([]);
+      _hasNext.set(false);
+      _nextCursor.set(undefined);
+      _scrollY.set(0);
+    }
     _loading.set(true);
     _error.set(null);
     _hasFetched.set(true);

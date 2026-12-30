@@ -72,6 +72,23 @@ registerSource({
   },
 });
 
+registerSource({
+  id: "mock-slow",
+  name: "Mock Slow",
+  kinds: ["novel"],
+  async discover() {
+    await new Promise(() => undefined);
+    return { items: [], hasNext: false };
+  },
+  async search() {
+    await new Promise(() => undefined);
+    return { items: [], hasNext: false };
+  },
+  async getDetail() {
+    throw new Error("not used");
+  },
+});
+
 mount(() => (
   <AppShell
     status={{
