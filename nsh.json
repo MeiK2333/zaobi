@@ -64,6 +64,7 @@
   "dependencies": {
     "zaobi-native": {
       "path": "ext/zaobi-native"
-    }
+    },
+    "nsh-platform-harmonyos": "^0.10.0"
   }
 }

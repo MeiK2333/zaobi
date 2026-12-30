@@ -2,6 +2,14 @@
   "version": 2,
   "packages": [
     {
+      "name": "nsh-platform-harmonyos",
+      "version": "0.10.0",
+      "source": "crates.io",
+      "checksum": "sha256-f772df311567835ca61f293fd38aa3c9e74f94e9bfcfc678399ca3dd3379f18e",
+      "dir": "nsh-platform-harmonyos/0.10.0",
+      "platform": "harmonyos"
+    },
+    {
       "name": "zaobi-native",
       "version": "0.1.0",
       "path": "ext/zaobi-native",

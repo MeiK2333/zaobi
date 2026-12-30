@@ -18,7 +18,10 @@ ipnet = "2"
 rusqlite = { version = "0.32", features = ["bundled"] }
 sha2 = "0.11"
 aes = "0.8"
-md-5 = "0.10"
+# nsh-platform-harmonyos rewrites dependencies with an explicit `package = "…"`,
+# which renames a `md-5` key to the `md_5` crate; the `md5` key keeps the crate
+# name the code imports under both nsh-core 0.10 and 0.12.
+md5 = { package = "md-5", version = "0.10" }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

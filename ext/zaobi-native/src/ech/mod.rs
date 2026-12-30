@@ -29,15 +29,12 @@ pub struct EchStatus {
     /// Whether the active mode is initialized and ready for requests.
     pub ready: bool,
     /// Domain providing the shared ECH config (e.g. `"cloudflare-ech.com"`).
-    #[prop(nullable)]
     pub config_domain: Option<String>,
     /// Bootstrap DoH endpoint that supplied the current ECH config.
-    #[prop(nullable)]
     pub bootstrap_doh: Option<String>,
     /// Number of Cloudflare IPv4 + IPv6 CIDRs loaded for routing.
     pub cf_cidr_count: u32,
     /// Unix timestamp in seconds when the ECH config expires, or `null` in direct mode.
-    #[prop(nullable)]
     pub expires_at: Option<f64>,
 }
 
