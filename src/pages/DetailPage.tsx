@@ -1,0 +1,308 @@
+import { Scroll, signal, Text, View } from "nsh";
+import { CachedImage } from "../components/CachedImage";
+import { t } from "../core/i18n";
+import {
+  enqueueDownloadTask,
+  findHistoryForMedia,
+  isMediaInLibrary,
+  toggleLibraryItem,
+} from "../core/store";
+import type { Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
+import { getSource } from "../sources/registry";
+import { Badge, Button, Empty, ListItem, Separator, Spinner, Surface } from "../ui";
+
+export interface DetailPageProps {
+  item: MediaItem;
+  onBack: () => void;
+  onOpenMangaReader: (item: MediaItem, chapters: Chapter[], chapterIndex: number, initialPage?: number) => void;
+  onOpenIllustrationViewer: (item: MediaItem, images: ImageAsset[], initialIndex: number) => void;
+  onOpenNovelReader?: (item: MediaItem, chapters: Chapter[], chapterIndex: number) => void;
+  onOpenAuthor: (sourceId: string, author: NamedRef) => void;
+  onOpenTag: (sourceId: string, tag: NamedRef) => void;
+}
+
+export function DetailPage(props: DetailPageProps) {
+  const detailItem = signal<MediaItem>(props.item);
+  const chapters = signal<Chapter[]>([]);
+  const images = signal<ImageAsset[]>([]);
+  const loading = signal(true);
+  const error = signal<string | null>(null);
+  const downloadNotice = signal<string | null>(null);
+  let runId = 0;
+
+  async function loadDetail() {
+    const source = getSource(props.item.sourceId);
+    if (!source) {
+      loading.set(false);
+      return;
+    }
+    const current = ++runId;
+    loading.set(true);
+    error.set(null);
+    try {
+      const result = await source.getDetail(props.item.externalId);
+      if (current !== runId) return;
+      detailItem.set(result.item);
+      chapters.set(result.chapters ?? []);
+      images.set(result.images ?? []);
+    } catch (err) {
+      if (current !== runId) return;
+      error.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (current === runId) loading.set(false);
+    }
+  }
+
+  async function handleDownloadChapter(chapter: Chapter) {
+    const source = getSource(detailItem().sourceId);
+    if (!source?.getMangaPages) return;
+    downloadNotice.set(null);
+    try {
+      const pages = await source.getMangaPages(chapter.externalId);
+      await enqueueDownloadTask({
+        id: chapter.id,
+        mediaId: detailItem().id,
+        kind: detailItem().kind,
+        title: `${detailItem().title} · ${chapter.title}`,
+        assets: pages.map((p, idx) => ({
+          url: p.url,
+          referer: p.referer ?? detailItem().coverReferer,
+          fileName: `${String(idx + 1).padStart(4, "0")}.jpg`,
+        })),
+      });
+      downloadNotice.set(t("detail.downloadQueued", { title: chapter.title }));
+    } catch (err) {
+      error.set(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function handleDownloadIllustration() {
+    const imgs = images();
+    if (imgs.length === 0) return;
+    downloadNotice.set(null);
+    try {
+      await enqueueDownloadTask({
+        id: detailItem().id,
+        mediaId: detailItem().id,
+        kind: "illustration",
+        title: detailItem().title,
+        assets: imgs.map((img, idx) => ({
+          url: img.originalUrl ?? img.url,
+          referer: img.referer ?? detailItem().coverReferer,
+          fileName: `${String(idx + 1).padStart(3, "0")}.jpg`,
+        })),
+      });
+      downloadNotice.set(t("detail.downloadQueued", { title: detailItem().title }));
+    } catch (err) {
+      error.set(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function startReading() {
+    const item = detailItem();
+    const history = findHistoryForMedia(item.id);
+    if (item.kind === "illustration") {
+      const idx = history?.position.kind === "illustration" ? history.position.index : 0;
+      props.onOpenIllustrationViewer(item, images(), idx);
+      return;
+    }
+    const list = chapters();
+    if (list.length === 0) return;
+    let chIdx = 0;
+    if (history?.chapterId) {
+      const found = list.findIndex((c) => c.id === history.chapterId);
+      if (found >= 0) chIdx = found;
+    }
+    if (item.kind === "novel" && props.onOpenNovelReader) {
+      props.onOpenNovelReader(item, list, chIdx);
+      return;
+    }
+    const page = history?.position.kind === "manga" ? history.position.page : 0;
+    props.onOpenMangaReader(item, list, chIdx, page);
+  }
+
+  const saved = () => isMediaInLibrary(detailItem().id);
+  const hasHistory = () => Boolean(findHistoryForMedia(detailItem().id));
+
+  void loadDetail();
+
+  return (
+    <Scroll class="flex-1 w-full bg-background">
+      <View class="w-full max-w-4xl self-center px-5 py-5 gap-5">
+        <View class="flex-row items-center justify-between gap-3">
+          <Button testID="detail-back" variant="outline" size="sm" onPress={props.onBack}>
+            {t("common.back")}
+          </Button>
+          <Badge label={t(`media.${detailItem().kind}`)} tone="primary" />
+        </View>
+
+        <Surface variant="card" class="flex-row flex-wrap gap-4">
+          <CachedImage
+            url={detailItem().coverUrl}
+            referer={detailItem().coverReferer}
+            class="w-32 h-44 rounded-md"
+            objectFit="cover"
+          />
+          <View class="flex-1 min-w-52 gap-2.5">
+            <Text class="text-xl font-semibold text-foreground">{detailItem().title}</Text>
+
+            {detailItem().authors.length > 0 ? (
+              <View class="flex-row flex-wrap items-center gap-1.5">
+                {detailItem().authors.map((author) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => props.onOpenAuthor(detailItem().sourceId, author)}
+                  >
+                    {author.name}
+                  </Button>
+                ))}
+              </View>
+            ) : null}
+
+            {detailItem().tags.length > 0 ? (
+              <View class="flex-row flex-wrap items-center gap-1.5">
+                {detailItem().tags.slice(0, 8).map((tag) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => props.onOpenTag(detailItem().sourceId, tag)}
+                  >
+                    {`#${tag.name}`}
+                  </Button>
+                ))}
+              </View>
+            ) : null}
+
+            <View class="flex-row flex-wrap items-center gap-2 pt-1">
+              <Button
+                testID="detail-start-reading"
+                variant="primary"
+                disabled={
+                  loading() ||
+                  (detailItem().kind === "illustration" ? images().length === 0 : chapters().length === 0)
+                }
+                onPress={startReading}
+              >
+                {hasHistory() ? t("detail.continueReading") : t("detail.startReading")}
+              </Button>
+              <Button
+                testID="detail-toggle-library"
+                variant={saved() ? "secondary" : "outline"}
+                leadingIcon="bookmark"
+                onPress={() => void toggleLibraryItem(detailItem())}
+              >
+                {saved() ? t("detail.inLibrary") : t("detail.addToLibrary")}
+              </Button>
+              {detailItem().kind === "illustration" && images().length > 0 ? (
+                <Button
+                  testID="detail-download-illustration"
+                  variant="outline"
+                  leadingIcon="download"
+                  onPress={() => void handleDownloadIllustration()}
+                >
+                  {t("detail.download")}
+                </Button>
+              ) : null}
+            </View>
+          </View>
+        </Surface>
+
+        {detailItem().summary ? (
+          <Surface variant="muted" class="gap-1">
+            <Text class="text-sm text-foreground">{detailItem().summary}</Text>
+          </Surface>
+        ) : null}
+
+        {downloadNotice() ? (
+          <Surface variant="muted" class="py-2.5 px-3">
+            <Text class="text-xs text-foreground">{downloadNotice()}</Text>
+          </Surface>
+        ) : null}
+
+        {loading() ? (
+          <View class="items-center justify-center py-8 gap-2">
+            <Spinner />
+            <Text class="text-sm text-muted-foreground">{t("ui.spinner.loading")}</Text>
+          </View>
+        ) : error() ? (
+          <Empty
+            icon="alert-circle"
+            title={t("reader.loadFailed")}
+            description={error()!}
+            action={
+              <Button variant="outline" onPress={() => void loadDetail()}>
+                {t("startup.action.retry")}
+              </Button>
+            }
+          />
+        ) : detailItem().kind === "illustration" ? (
+          <View class="gap-3">
+            <Text class="text-sm font-medium text-muted-foreground">
+              {t("detail.imagesHeading", { count: images().length })}
+            </Text>
+            <View class="flex-row flex-wrap gap-3">
+              {images().map((img, idx) => (
+                <Surface variant="card" class="w-44 p-2 gap-2">
+                  <CachedImage
+                    url={img.thumbUrl ?? img.url}
+                    referer={img.referer ?? detailItem().coverReferer}
+                    class="w-full h-36 rounded-md"
+                    objectFit="cover"
+                  />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onPress={() => props.onOpenIllustrationViewer(detailItem(), images(), idx)}
+                  >
+                    {`#${idx + 1}`}
+                  </Button>
+                </Surface>
+              ))}
+            </View>
+          </View>
+        ) : chapters().length === 0 ? (
+          <Empty icon="book-open" title={t("detail.noChapters")} description={detailItem().title} />
+        ) : (
+          <View class="gap-2">
+            <Text class="text-sm font-medium text-muted-foreground">
+              {t("detail.chaptersHeading", { count: chapters().length })}
+            </Text>
+            <Surface variant="card" class="p-2 gap-1">
+              {chapters().map((ch, idx) => (
+                <View class="gap-1">
+                  {idx > 0 ? <Separator /> : null}
+                  <ListItem
+                    testID={`detail-chapter-${idx}`}
+                    leadingIcon="book-open"
+                    title={ch.title}
+                    subtitle={ch.pageCount ? t("detail.pageCount", { count: ch.pageCount }) : undefined}
+                    trailing={
+                      detailItem().kind === "manga" ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          leadingIcon="download"
+                          onPress={() => void handleDownloadChapter(ch)}
+                        >
+                          {t("detail.download")}
+                        </Button>
+                      ) : undefined
+                    }
+                    onPress={() => {
+                      if (detailItem().kind === "novel" && props.onOpenNovelReader) {
+                        props.onOpenNovelReader(detailItem(), chapters(), idx);
+                      } else {
+                        props.onOpenMangaReader(detailItem(), chapters(), idx, 0);
+                      }
+                    }}
+                  />
+                </View>
+              ))}
+            </Surface>
+          </View>
+        )}
+      </View>
+    </Scroll>
+  );
+}

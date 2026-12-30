@@ -2,12 +2,16 @@ import { effect, platform, signal, Text, View, windowSize } from "nsh";
 import { Menu, titleBar } from "nsh/desktop";
 import type { EchStatus } from "../core/bridge";
 import { t } from "../core/i18n";
-import type { AppTab } from "../core/types";
+import type { AppTab, Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
+import { AuthorTagPage } from "../pages/AuthorTagPage";
+import { DetailPage } from "../pages/DetailPage";
 import { DiscoverPage } from "../pages/DiscoverPage";
 import { HistoryPage } from "../pages/HistoryPage";
 import { LibraryPage } from "../pages/LibraryPage";
 import { SettingsPage } from "../pages/SettingsPage";
 import { SpikePage } from "../pages/SpikePage";
+import { IllustrationViewer } from "../readers/illustration/IllustrationViewer";
+import { MangaReader } from "../readers/manga/MangaReader";
 import { Badge, Gallery, type IconName, ListItem, Separator, Tab, Tabs } from "../ui";
 
 export interface AppShellProps {
@@ -16,27 +20,48 @@ export interface AppShellProps {
   onSwitchDirect: () => void;
 }
 
+type OverlayRoute =
+  | { kind: "none" }
+  | { kind: "gallery" }
+  | { kind: "spike" }
+  | { kind: "detail"; item: MediaItem }
+  | { kind: "authorTag"; sourceId: string; mode: "author" | "tag"; target: NamedRef }
+  | { kind: "mangaReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number; initialPage?: number }
+  | { kind: "illustrationViewer"; item: MediaItem; images: ImageAsset[]; initialIndex: number };
+
 interface NavItemConfig {
   id: AppTab;
   labelKey: string;
   icon: IconName;
-  symbol: string;
   shortcut: string;
 }
 
 const NAV_ITEMS: readonly NavItemConfig[] = [
-  { id: "discover", labelKey: "nav.discover", icon: "compass", symbol: "safari", shortcut: "mod+1" },
-  { id: "library", labelKey: "nav.library", icon: "bookmark", symbol: "books.vertical", shortcut: "mod+2" },
-  { id: "history", labelKey: "nav.history", icon: "clock", symbol: "clock", shortcut: "mod+3" },
-  { id: "settings", labelKey: "nav.settings", icon: "settings", symbol: "gearshape", shortcut: "mod+4" },
+  { id: "discover", labelKey: "nav.discover", icon: "compass", shortcut: "mod+1" },
+  { id: "library", labelKey: "nav.library", icon: "bookmark", shortcut: "mod+2" },
+  { id: "history", labelKey: "nav.history", icon: "clock", shortcut: "mod+3" },
+  { id: "settings", labelKey: "nav.settings", icon: "settings", shortcut: "mod+4" },
 ];
 
 export function AppShell(props: AppShellProps) {
   const activeTab = signal<AppTab>("discover");
-  const activeTool = signal<"none" | "gallery" | "spike">("none");
+  const routeStack = signal<OverlayRoute[]>([]);
+
+  const currentRoute = (): OverlayRoute => {
+    const stack = routeStack();
+    return stack.length > 0 ? stack[stack.length - 1] : { kind: "none" };
+  };
+
+  function pushRoute(route: OverlayRoute) {
+    routeStack.update((stack) => [...stack, route]);
+  }
+
+  function popRoute() {
+    routeStack.update((stack) => stack.slice(0, -1));
+  }
 
   function selectTab(tab: AppTab) {
-    activeTool.set("none");
+    routeStack.set([]);
     activeTab.set(tab);
   }
 
@@ -76,36 +101,103 @@ export function AppShell(props: AppShellProps) {
       ? t("network.status.echReady", { count: props.status.cfCidrCount })
       : t("network.status.directMode");
 
+  const openDetail = (item: MediaItem) => pushRoute({ kind: "detail", item });
+
   const renderContent = () => {
-    if (activeTool() === "gallery") {
-      return <Gallery onClose={() => activeTool.set("none")} />;
+    const route = currentRoute();
+    switch (route.kind) {
+      case "gallery":
+        return <Gallery onClose={popRoute} />;
+      case "spike":
+        return <SpikePage onClose={popRoute} />;
+      case "detail":
+        return (
+          <DetailPage
+            item={route.item}
+            onBack={popRoute}
+            onOpenMangaReader={(item, chapters, chapterIndex, initialPage) =>
+              pushRoute({ kind: "mangaReader", item, chapters, chapterIndex, initialPage })
+            }
+            onOpenIllustrationViewer={(item, images, initialIndex) =>
+              pushRoute({ kind: "illustrationViewer", item, images, initialIndex })
+            }
+            onOpenAuthor={(sourceId, target) =>
+              pushRoute({ kind: "authorTag", sourceId, mode: "author", target })
+            }
+            onOpenTag={(sourceId, target) =>
+              pushRoute({ kind: "authorTag", sourceId, mode: "tag", target })
+            }
+          />
+        );
+      case "authorTag":
+        return (
+          <AuthorTagPage
+            sourceId={route.sourceId}
+            mode={route.mode}
+            target={route.target}
+            onBack={popRoute}
+            onSelectMedia={openDetail}
+          />
+        );
+      case "mangaReader":
+        return (
+          <MangaReader
+            item={route.item}
+            chapters={route.chapters}
+            initialChapterIndex={route.chapterIndex}
+            initialPage={route.initialPage}
+            onClose={popRoute}
+          />
+        );
+      case "illustrationViewer":
+        return (
+          <IllustrationViewer
+            item={route.item}
+            images={route.images}
+            initialIndex={route.initialIndex}
+            onClose={popRoute}
+            onSelectAuthor={(target) =>
+              pushRoute({ kind: "authorTag", sourceId: route.item.sourceId, mode: "author", target })
+            }
+            onSelectTag={(target) =>
+              pushRoute({ kind: "authorTag", sourceId: route.item.sourceId, mode: "tag", target })
+            }
+          />
+        );
+      case "none":
+        break;
     }
-    if (activeTool() === "spike") {
-      return <SpikePage onClose={() => activeTool.set("none")} />;
-    }
+
     switch (activeTab()) {
       case "discover":
-        return <DiscoverPage />;
+        return <DiscoverPage onSelectMedia={openDetail} />;
       case "library":
-        return <LibraryPage onGoDiscover={() => selectTab("discover")} />;
+        return <LibraryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
       case "history":
-        return <HistoryPage onGoDiscover={() => selectTab("discover")} />;
+        return <HistoryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
       case "settings":
         return (
           <SettingsPage
             status={props.status}
             onReconnectEch={props.onReconnectEch}
             onSwitchDirect={props.onSwitchDirect}
-            onOpenGallery={() => activeTool.set("gallery")}
-            onOpenSpike={() => activeTool.set("spike")}
+            onOpenGallery={() => pushRoute({ kind: "gallery" })}
+            onOpenSpike={() => pushRoute({ kind: "spike" })}
           />
         );
     }
   };
 
+  const isFullscreenReader = () => {
+    const kind = currentRoute().kind;
+    return kind === "mangaReader" || kind === "illustrationViewer";
+  };
+
   return (
     <View class="flex-1 w-full bg-background">
-      {isWideLayout() ? (
+      {isFullscreenReader() ? (
+        <View class="flex-1 w-full">{renderContent()}</View>
+      ) : isWideLayout() ? (
         <View class="flex-1 w-full flex-row">
           <View class="w-56 bg-card border-r border-border justify-between">
             <View class="gap-1 p-3">
@@ -128,7 +220,7 @@ export function AppShell(props: AppShellProps) {
                   testID={`nav-${item.id}`}
                   leadingIcon={item.icon}
                   title={t(item.labelKey)}
-                  selected={activeTab() === item.id && activeTool() === "none"}
+                  selected={activeTab() === item.id && currentRoute().kind === "none"}
                   onPress={() => selectTab(item.id)}
                 />
               ))}
@@ -151,7 +243,7 @@ export function AppShell(props: AppShellProps) {
         <View class="flex-1 w-full">
           <View class="flex-1 w-full">{renderContent()}</View>
 
-          {activeTool() === "none" ? (
+          {currentRoute().kind === "none" ? (
             <View testID="mobile-tab-bar" class="border-t border-border bg-card px-2 py-1.5 items-center">
               <Tabs accessibilityLabel={t("nav.navigation")} class="w-full justify-around">
                 {NAV_ITEMS.map((item) => (

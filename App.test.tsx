@@ -1,5 +1,8 @@
 import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
+import { createDanbooruSource } from "./src/sources/illustration/danbooru";
+import { createMangaDexSource } from "./src/sources/manga/mangadex";
+import type { HttpTransport } from "./src/sources/types";
 
 const ZH_STAGES = [
   "正在初始化…",
@@ -17,6 +20,7 @@ const EN_STAGES = [
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`4-stage ECH startup then main screen (${colorScheme})`, async () => {
+    await Db.clearHistory();
     const app = await open("./test/startup.fixture.tsx", {
       clock: {},
       colorScheme,
@@ -44,7 +48,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.press("id:nav-library");
     expect(app.texts()).toContain("书架为空");
     await app.press("id:library-go-discover");
-    expect(app.texts()).toContain("暂无已接入的内容源");
+    expect(app.texts()).toContain("MangaDex");
+    expect(app.texts()).toContain("Danbooru (Safe)");
 
     await app.press("id:nav-history");
     expect(app.texts()).toContain("暂无阅读历史");
@@ -325,3 +330,114 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("第 1 / 4 页 · 缩放 1.0×");
   });
 }
+
+test("MangaDex and Danbooru source adapters parse responses via injected transport", async () => {
+  const mockTransport: HttpTransport = {
+    async fetch(req) {
+      if (req.url.includes("api.mangadex.org/manga?")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: JSON.stringify({
+            total: 1,
+            data: [
+              {
+                id: "m-1",
+                attributes: {
+                  title: { zh: "测试漫画", en: "Test Manga" },
+                  description: { zh: "简介" },
+                  status: "ongoing",
+                  tags: [{ id: "tag-1", attributes: { name: { en: "Action" } } }],
+                },
+                relationships: [
+                  { id: "c-1", type: "cover_art", attributes: { fileName: "cover.jpg" } },
+                  { id: "a-1", type: "author", attributes: { name: "Author X" } },
+                ],
+              },
+            ],
+          }),
+        };
+      }
+      if (req.url.includes("api.mangadex.org/at-home/server/ch-1")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: JSON.stringify({
+            baseUrl: "https://uploads.mangadex.org",
+            chapter: { hash: "abc", data: ["1.png"], dataSaver: ["1.jpg"] },
+          }),
+        };
+      }
+      if (req.url.includes("danbooru.donmai.us/posts.json")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: JSON.stringify([
+            {
+              id: 42,
+              tag_string_artist: "sample_artist",
+              tag_string_character: "sample_char",
+              tag_string_general: "sky clouds",
+              preview_file_url: "https://cdn.donmai.us/preview/42.jpg",
+              large_file_url: "https://cdn.donmai.us/sample/42.jpg",
+              file_url: "https://cdn.donmai.us/original/42.png",
+              image_width: 1920,
+              image_height: 1080,
+            },
+          ]),
+        };
+      }
+      throw new Error(`unexpected URL: ${req.url}`);
+    },
+  };
+
+  const mangaDex = createMangaDexSource(mockTransport);
+  const mangaPage = await mangaDex.discover("manga", "popular");
+  expect(mangaPage.items.length).toBe(1);
+  expect(mangaPage.items[0].id).toBe("mangadex:m-1");
+  expect(mangaPage.items[0].title).toBe("测试漫画");
+  const pages = await mangaDex.getMangaPages!("ch-1");
+  expect(pages[0].url).toBe("https://uploads.mangadex.org/data-saver/abc/1.jpg");
+  expect(pages[0].originalUrl).toBe("https://uploads.mangadex.org/data/abc/1.png");
+
+  const danbooru = createDanbooruSource(mockTransport);
+  const illustPage = await danbooru.discover("illustration", "popular");
+  expect(illustPage.items.length).toBe(1);
+  expect(illustPage.items[0].id).toBe("danbooru:42");
+  expect(illustPage.items[0].authors[0].name).toBe("sample artist");
+});
+
+test("MangaReader and IllustrationViewer support mode switching and navigation", async () => {
+  const app = await open("./test/readers.fixture.tsx", {
+    width: 1024,
+    height: 768,
+    locale: "zh-CN",
+  });
+
+  expect(app.texts()).toContain("Demo Manga");
+  expect(app.texts()).toContain("1 / 4");
+
+  await app.press("id:manga-mode-ltr");
+  await app.press("id:manga-next-page");
+  expect(app.texts()).toContain("2 / 4");
+
+  await app.press("id:manga-mode-double");
+  await app.press("id:manga-prev-page");
+  expect(app.texts()).toContain("1 / 4");
+
+  // Switch fixture to IllustrationViewer via Back button
+  await app.press("id:manga-reader-back");
+  expect(app.texts()).toContain("Demo Illustration");
+  expect(app.texts()).toContain("1 / 2");
+  await app.press("id:illustration-next");
+  expect(app.texts()).toContain("2 / 2");
+  await app.press("id:illustration-toggle-original");
+  expect(app.texts()).toContain("原图模式");
+
+  // Clean up test history persisted by readers
+  await Db.removeHistory("mangadex:demo-1");
+  await Db.removeHistory("danbooru:99");
+});

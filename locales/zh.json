@@ -56,8 +56,44 @@
   "discover": {
     "title": "发现",
     "searchPlaceholder": "搜索作品标题、作者或标签…",
+    "tabPopular": "热门",
+    "tabLatest": "最新",
+    "loadMore": "加载更多",
+    "noResults": "未找到匹配的作品",
     "emptyTitle": "暂无已接入的内容源",
-    "emptyDescription": "即将接入公开漫画、插画与小说源，敬请期待。"
+    "emptyDescription": "当前类型暂无可用内容源，请切换其他类型。"
+  },
+  "detail": {
+    "openWork": "查看详情",
+    "startReading": "开始阅读",
+    "continueReading": "继续阅读",
+    "addToLibrary": "加入书架",
+    "inLibrary": "已在书架",
+    "download": "下载",
+    "downloadQueued": "已加入离线下载队列：%{title}",
+    "chaptersHeading": "章节列表（%{count}）",
+    "imagesHeading": "插画列表（%{count}）",
+    "pageCount": "%{count} 页",
+    "noChapters": "暂无可用章节"
+  },
+  "reader": {
+    "prevPage": "上一页",
+    "nextPage": "下一页",
+    "loadFailed": "加载失败",
+    "noPages": "本章暂无页面",
+    "unsupportedSource": "当前内容源暂不支持此操作",
+    "manga": {
+      "modeLabel": "漫画阅读模式",
+      "webtoon": "条漫",
+      "singleLtr": "单页 LTR",
+      "singleRtl": "日漫 RTL",
+      "double": "双页对开"
+    },
+    "illustration": {
+      "switchOriginal": "查看原图",
+      "originalActive": "原图模式",
+      "saveOriginal": "保存原图"
+    }
   },
   "library": {
     "title": "书架",

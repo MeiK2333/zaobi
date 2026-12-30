@@ -56,8 +56,44 @@
   "discover": {
     "title": "Discover",
     "searchPlaceholder": "Search titles, authors, or tags…",
+    "tabPopular": "Popular",
+    "tabLatest": "Latest",
+    "loadMore": "Load more",
+    "noResults": "No matching works found",
     "emptyTitle": "No content sources connected yet",
-    "emptyDescription": "Public manga, illustration, and novel sources will be connected next."
+    "emptyDescription": "No source is available for this media type yet."
+  },
+  "detail": {
+    "openWork": "Details",
+    "startReading": "Start reading",
+    "continueReading": "Continue reading",
+    "addToLibrary": "Add to library",
+    "inLibrary": "In library",
+    "download": "Download",
+    "downloadQueued": "Queued for offline download: %{title}",
+    "chaptersHeading": "Chapters (%{count})",
+    "imagesHeading": "Images (%{count})",
+    "pageCount": "%{count} pages",
+    "noChapters": "No chapters available"
+  },
+  "reader": {
+    "prevPage": "Previous",
+    "nextPage": "Next",
+    "loadFailed": "Failed to load",
+    "noPages": "No pages in this chapter",
+    "unsupportedSource": "This source does not support this action",
+    "manga": {
+      "modeLabel": "Manga reading mode",
+      "webtoon": "Webtoon",
+      "singleLtr": "Single LTR",
+      "singleRtl": "Single RTL",
+      "double": "Double page"
+    },
+    "illustration": {
+      "switchOriginal": "Original",
+      "originalActive": "Original active",
+      "saveOriginal": "Save original"
+    }
   },
   "library": {
     "title": "Library",
