@@ -127,7 +127,8 @@ export async function fetchDiscoverList(cursor?: string): Promise<void> {
     return;
   }
 
-  const targetKind = _kind() === "all" ? source.kinds[0] : _kind();
+  const kind = _kind();
+  const targetKind = kind === "all" ? source.kinds[0] : kind;
   const currentRun = ++runId;
   batch(() => {
     if (!cursor) {

@@ -1,5 +1,5 @@
 import { platform } from "nsh";
-import { FileDialog } from "nsh/desktop";
+import * as Desktop from "nsh/desktop";
 import {
   Db,
   Downloads,
@@ -88,7 +88,7 @@ export async function saveCachedImage(
     return { status: "unsupported" };
   }
 
-  const destinationPath = await FileDialog.saveFile({
+  const destinationPath = await Desktop.FileDialog.saveFile({
     fileName: suggestedFileName,
   });
   if (!destinationPath) {

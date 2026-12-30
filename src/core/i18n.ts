@@ -1,6 +1,8 @@
 import { signal, Storage } from "nsh";
 import { availableLocales, setLocale, t } from "nsh/i18n";
 
+export type { TranslationKey } from "nsh/i18n";
+
 export type LocalePreference = "system" | "zh-CN" | "en";
 
 const LOCALE_STORAGE_KEY = "zaobi.locale";

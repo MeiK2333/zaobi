@@ -200,6 +200,7 @@ export function Dialog(props: DialogProps) {
 export interface SheetProps {
   open: boolean;
   title: string;
+  description?: string;
   side?: "bottom" | "right" | "left" | "top";
   testID?: string;
   footer?: JSX.Element;
@@ -218,13 +219,19 @@ export function Sheet(props: SheetProps) {
       grabberClass="items-center py-2"
       grabberContent={<View class="w-9 h-1 rounded-full bg-border" />}
       accessibilityLabel={props.title}
+      accessibilityDescription={props.description}
       onOpenChange={props.onOpenChange}
       backdropClass="bg-foreground/40"
       popupClass="bg-popover border-t border-border rounded-t-2xl px-5 pb-6 gap-4 shadow-xl"
       footer={props.footer}
       footerClass="pt-2"
     >
-      <Text class="text-lg font-semibold text-popover-foreground">{props.title}</Text>
+      <View class="gap-1">
+        <Text class="text-lg font-semibold text-popover-foreground">{props.title}</Text>
+        {props.description ? (
+          <Text class="text-sm text-muted-foreground">{props.description}</Text>
+        ) : null}
+      </View>
       {props.children}
     </BaseSheet>
   );

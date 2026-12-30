@@ -1,6 +1,6 @@
 import { readFile, writeFile } from "fs/promises";
 import { Clipboard, platform } from "nsh";
-import { FileDialog } from "nsh/desktop";
+import * as Desktop from "nsh/desktop";
 import type { BackupImportResult } from "./bridge";
 import { exportBackupJson, importBackupJson } from "./store";
 
@@ -13,7 +13,7 @@ export async function exportBackup(): Promise<BackupExportOutcome> {
   const json = await exportBackupJson();
 
   if (platform.desktop) {
-    const path = await FileDialog.saveFile({
+    const path = await Desktop.FileDialog.saveFile({
       fileName: "zaobi-backup.json",
       filters: [{ name: "JSON", extensions: ["json"] }],
     });
@@ -24,13 +24,13 @@ export async function exportBackup(): Promise<BackupExportOutcome> {
     return { status: "saved", path };
   }
 
-  await Clipboard.setText(json);
+  await Clipboard.writeText(json);
   return { status: "copied", length: json.length };
 }
 
 export async function importBackupFromFile(): Promise<BackupImportResult | null> {
   if (!platform.desktop) return null;
-  const path = await FileDialog.openFile({
+  const path = await Desktop.FileDialog.openFile({
     filters: [{ name: "JSON", extensions: ["json"] }],
   });
   if (!path) return null;

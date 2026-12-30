@@ -20,7 +20,7 @@ import {
   setDiscoverScrollY,
   setDiscoverTab,
 } from "../core/discoverStore";
-import { t } from "../core/i18n";
+import { t, type TranslationKey } from "../core/i18n";
 import type { MediaItem, MediaKindFilter } from "../core/types";
 import { Button, Empty, Input, Spinner, Toggle, ToggleGroup } from "../ui";
 
@@ -166,7 +166,7 @@ export function MediaKindFilterBar(props: {
   onChange: (next: MediaKindFilter) => void;
   testIDPrefix: string;
 }) {
-  const options: ReadonlyArray<{ id: MediaKindFilter; labelKey: string }> = [
+  const options: ReadonlyArray<{ id: MediaKindFilter; labelKey: TranslationKey }> = [
     { id: "all", labelKey: "media.all" },
     { id: "manga", labelKey: "media.manga" },
     { id: "illustration", labelKey: "media.illustration" },

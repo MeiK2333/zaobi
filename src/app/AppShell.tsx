@@ -3,7 +3,7 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar } from "nsh/desktop";
 import { BackHandler } from "nsh/mobile";
 import type { EchStatus, NetworkMode } from "../core/bridge";
-import { t } from "../core/i18n";
+import { t, type TranslationKey } from "../core/i18n";
 import type { AppTab, Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
 import { NetworkStatusBadge } from "../components/NetworkStatusBadge";
 import { AuthorTagPage } from "../pages/AuthorTagPage";
@@ -36,7 +36,7 @@ type ShellRoute =
 
 interface NavItemConfig {
   id: AppTab;
-  labelKey: string;
+  labelKey: TranslationKey;
   icon: IconName;
   shortcut: string;
 }
