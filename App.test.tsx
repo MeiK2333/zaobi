@@ -2,7 +2,7 @@ import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
 import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
 import { createMangaCopySource } from "./src/sources/manga/mangacopy";
-import { createBanshanrenSource } from "./src/sources/novel/banshanren";
+import { createPixivNovelSource } from "./src/sources/novel/pixivNovel";
 import type { HttpTransport } from "./src/sources/types";
 
 const ZH_STAGES = [
@@ -527,70 +527,84 @@ test("MangaReader and IllustrationViewer support mode switching and navigation",
   await Db.removeHistory("gutendex:1342");
 });
 
-test("Banshanren novel source adapter parses cards, chapters, and prose", async () => {
+test("Pixiv Novel source adapter parses top list, series, inline images, and i.pixiv.nl URLs", async () => {
   const mockTransport: HttpTransport = {
     async fetch(req) {
-      if (req.url.includes("www.banshanren.com/all/")) {
+      if (req.url.includes("www.pixiv.net/ajax/top/novel")) {
         return {
           status: 200,
           url: req.url,
           headers: {},
-          bodyText: `
-            <a href="/novel/demo-book" class="latest-card" title="示例小说">
-              <img data-src="https://b.swiftpipe.net/image/cover/demo.webp" />
-              <div class="latest-title">示例小说</div>
-              <div class="latest-desc">这是一段简介。</div>
-            </a>
-          `,
+          bodyText: JSON.stringify({
+            error: false,
+            body: {
+              thumbnails: {
+                novel: [
+                  {
+                    id: "30013130",
+                    title: "星海物语",
+                    url: "https://i.pximg.net/c/600x600/novel-cover-master/cover.jpg",
+                    userId: "9001",
+                    userName: "作者A",
+                    tags: ["原创"],
+                    xRestrict: 0,
+                  },
+                ],
+              },
+            },
+          }),
         };
       }
-      if (req.url.includes("www.banshanren.com/novel/demo-book/101")) {
+      if (req.url.includes("www.pixiv.net/ajax/novel/30013130?")) {
         return {
           status: 200,
           url: req.url,
           headers: {},
-          bodyText: `
-            <article class="rd-content" id="rdContent">
-              <p class="rd-p" data-pid="0">第一段正文。<button type="button" class="rd-p-cmt"><span>6</span></button></p>
-              <p class="rd-p" data-pid="1">第二段正文。</p>
-            </article>
-          `,
-        };
-      }
-      if (req.url.includes("www.banshanren.com/novel/demo-book")) {
-        return {
-          status: 200,
-          url: req.url,
-          headers: {},
-          bodyText: `
-            <meta property="og:title" content="《示例小说》测试作者 - 搬山人小说网">
-            <meta property="og:image" content="https://b.swiftpipe.net/thumb/demo.webp">
-            <meta property="og:description" content="简介内容">
-            <h1>示例小说</h1>
-            <a href="/novel/demo-book/101" class="dt-cat-row" title="第1章 开篇">
-              <span class="dt-cat-row-name">第1章 开篇</span>
-            </a>
-          `,
+          bodyText: JSON.stringify({
+            error: false,
+            body: {
+              id: "30013130",
+              title: "星海物语",
+              description: "简介",
+              coverUrl: "https://i.pximg.net/novel-cover-master/cover.jpg",
+              userId: "9001",
+              userName: "作者A",
+              content: "[chapter:序章]\n[[rb:星空 > ほしぞら]]很美。\n[uploadedimage:777]\n[newpage]\n尾声。",
+              textEmbeddedImages: {
+                "777": {
+                  urls: {
+                    medium: "https://i.pximg.net/novel-image/777.jpg",
+                  },
+                },
+              },
+              tags: { tags: [{ tag: "原创" }] },
+            },
+          }),
         };
       }
       throw new Error(`unexpected URL: ${req.url}`);
     },
   };
 
-  const bsr = createBanshanrenSource(mockTransport);
-  const page = await bsr.discover("novel", "popular");
+  const novelSource = createPixivNovelSource(mockTransport);
+  const page = await novelSource.discover("novel", "popular");
   expect(page.items.length).toBe(1);
-  expect(page.items[0].id).toBe("banshanren:demo-book");
-  expect(page.items[0].title).toBe("示例小说");
+  expect(page.items[0].id).toBe("pixiv-novel:30013130");
+  expect(page.items[0].coverUrl).toBe("https://i.pixiv.nl/c/600x600/novel-cover-master/cover.jpg");
 
-  const detail = await bsr.getDetail("demo-book");
-  expect(detail.item.authors[0]?.name).toBe("测试作者");
+  const detail = await novelSource.getDetail("30013130");
+  expect(detail.item.coverUrl).toBe("https://i.pixiv.nl/novel-cover-master/cover.jpg");
   expect(detail.chapters!.length).toBe(1);
-  expect(detail.chapters![0].title).toBe("第1章 开篇");
 
-  const blocks = await bsr.getNovelContent!(detail.chapters![0].externalId);
+  const blocks = await novelSource.getNovelContent!(detail.chapters![0].externalId);
   expect(blocks).toEqual([
-    { type: "text", text: "第一段正文。" },
-    { type: "text", text: "第二段正文。" },
+    { type: "text", text: "序章" },
+    { type: "text", text: "星空很美。" },
+    {
+      type: "image",
+      url: "https://i.pixiv.nl/novel-image/777.jpg",
+      referer: "https://www.pixiv.net/",
+    },
+    { type: "text", text: "尾声。" },
   ]);
 });
