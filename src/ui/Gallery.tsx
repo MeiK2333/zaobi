@@ -1,17 +1,11 @@
 import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { localePreference, setLocalePreference, t } from "../core/i18n";
 import { Button, IconButton } from "./Button";
 import { Checkbox, Select, Switch } from "./Controls";
 import { Badge, Empty, ListItem, Separator, Skeleton, Spinner, Surface } from "./Display";
 import { Field, Input, Textarea } from "./Input";
 import { Dialog, Menu, MenuItem, MenuSeparator, Popover, Sheet, Submenu, Toast, Tooltip } from "./Overlays";
 import { Tab, Tabs, Toggle, ToggleGroup } from "./Tabs";
-
-const MEDIA_OPTIONS = [
-  { value: "all", label: "全部" },
-  { value: "novel", label: "小说" },
-  { value: "manga", label: "漫画" },
-  { value: "illustration", label: "插画" },
-] as const;
 
 export interface GalleryProps {
   onClose?: () => void;
@@ -28,172 +22,208 @@ export function Gallery(props: GalleryProps = {}) {
   const sheetOpen = signal(false);
   const query = signal("");
 
+  const mediaOptions = () => [
+    { value: "all", label: t("gallery.control.mediaAll") },
+    { value: "novel", label: t("gallery.control.mediaNovel") },
+    { value: "manga", label: t("gallery.control.mediaManga") },
+    { value: "illustration", label: t("gallery.control.mediaIllustration") },
+  ];
+
   return (
     <Scroll class="flex-1 w-full bg-background">
       <View class="w-full max-w-2xl self-center px-5 py-6 gap-6">
         <View class="flex-row items-center justify-between gap-3">
           <View class="gap-0.5">
-            <Text class="text-2xl font-semibold text-foreground">UI 组件库</Text>
-            <Text class="text-sm text-muted-foreground">zaobi 设计系统评审页</Text>
+            <Text class="text-2xl font-semibold text-foreground">{t("gallery.title")}</Text>
+            <Text class="text-sm text-muted-foreground">{t("gallery.subtitle")}</Text>
           </View>
           {props.onClose ? (
             <Button testID="gallery-close" variant="outline" size="sm" onPress={props.onClose}>
-              返回
+              {t("common.back")}
             </Button>
           ) : null}
         </View>
 
-        <Section title="按钮与图标按钮">
+        <Section title={t("gallery.section.language")}>
+          <ToggleGroup accessibilityLabel={t("language.label")}>
+            <Toggle
+              testID="gallery-lang-system"
+              label={t("language.system")}
+              pressed={localePreference() === "system"}
+              onChange={() => void setLocalePreference("system")}
+            />
+            <Toggle
+              testID="gallery-lang-zh"
+              label={t("language.zhCN")}
+              pressed={localePreference() === "zh-CN"}
+              onChange={() => void setLocalePreference("zh-CN")}
+            />
+            <Toggle
+              testID="gallery-lang-en"
+              label={t("language.en")}
+              pressed={localePreference() === "en"}
+              onChange={() => void setLocalePreference("en")}
+            />
+          </ToggleGroup>
+        </Section>
+
+        <Section title={t("gallery.section.buttons")}>
           <View class="flex-row flex-wrap gap-2">
-            <Button variant="primary">主操作</Button>
-            <Button variant="secondary">次级操作</Button>
+            <Button variant="primary">{t("gallery.button.primary")}</Button>
+            <Button variant="secondary">{t("gallery.button.secondary")}</Button>
             <Button variant="outline" leadingIcon="refresh-cw">
-              刷新
+              {t("gallery.button.refresh")}
             </Button>
             <Button variant="ghost" leadingIcon="search">
-              搜索
+              {t("gallery.button.search")}
             </Button>
             <Button variant="destructive" leadingIcon="trash">
-              删除
+              {t("gallery.button.delete")}
             </Button>
           </View>
           <View class="flex-row flex-wrap items-center gap-2">
             <Button size="sm" variant="outline">
-              小号
+              {t("gallery.button.small")}
             </Button>
             <Button size="md" variant="outline">
-              默认
+              {t("gallery.button.default")}
             </Button>
             <Button size="lg" variant="outline">
-              大号
+              {t("gallery.button.large")}
             </Button>
             <Button variant="primary" loading>
-              保存中
+              {t("gallery.button.saving")}
             </Button>
             <Button variant="secondary" disabled>
-              禁用
+              {t("gallery.button.disabled")}
             </Button>
             <IconButton
               icon="settings"
               variant="outline"
-              accessibilityLabel="打开设置"
-              tooltip={<Tooltip text="设置" />}
+              accessibilityLabel={t("gallery.button.openSettings")}
+              tooltip={<Tooltip text={t("gallery.button.settingsTooltip")} />}
             />
           </View>
         </Section>
 
-        <Section title="输入与表单字段">
-          <Field label="搜索作品" hint="支持标题、作者或标签">
+        <Section title={t("gallery.section.inputs")}>
+          <Field label={t("gallery.input.searchLabel")} hint={t("gallery.input.searchHint")}>
             <Input
               testID="gallery-input"
               value={query()}
-              placeholder="输入关键词…"
+              placeholder={t("gallery.input.searchPlaceholder")}
               onChange={(e) => query.set(e.value)}
             />
           </Field>
-          <Field label="引导 DoH 地址" error="必须使用 https:// 开头的有效地址" required>
+          <Field
+            label={t("gallery.input.bootstrapLabel")}
+            error={t("gallery.input.bootstrapError")}
+            required
+          >
             <Input defaultValue="http://invalid" invalid />
           </Field>
-          <Field label="备注">
-            <Textarea placeholder="多行文本输入…" rows={2} />
+          <Field label={t("gallery.input.notesLabel")}>
+            <Textarea placeholder={t("gallery.input.notesPlaceholder")} rows={2} />
           </Field>
         </Section>
 
-        <Section title="开关、复选框与选择器">
+        <Section title={t("gallery.section.controls")}>
           <View class="gap-3">
             <Checkbox
               testID="gallery-checkbox"
               checked={checked()}
-              label="自动预加载下一话"
+              label={t("gallery.control.preloadNext")}
               onChange={(e) => checked.set(e.checked)}
             />
-            <Checkbox indeterminate label="部分选中状态" />
+            <Checkbox indeterminate label={t("gallery.control.indeterminate")} />
             <Switch
               testID="gallery-switch"
               checked={switchOn()}
-              label="启用加密连接（DoH + ECH）"
+              label={t("gallery.control.enableEch")}
               onChange={(e) => switchOn.set(e.checked)}
             />
             <Select
               testID="gallery-select"
-              items={MEDIA_OPTIONS}
+              items={mediaOptions()}
               value={selectedKind()}
-              accessibilityLabel="内容类型"
+              accessibilityLabel={t("gallery.control.mediaType")}
               onChange={(e) => selectedKind.set(e.value)}
             />
           </View>
         </Section>
 
-        <Section title="标签页与切换组">
-          <Tabs variant="pill" accessibilityLabel="主视图">
+        <Section title={t("gallery.section.tabs")}>
+          <Tabs variant="pill" accessibilityLabel={t("gallery.tab.mainViews")}>
             <Tab
               testID="gallery-tab-discover"
-              label="发现"
+              label={t("gallery.tab.discover")}
               selected={activeTab() === "discover"}
               onPress={() => activeTab.set("discover")}
             />
             <Tab
               testID="gallery-tab-library"
-              label="书架"
+              label={t("gallery.tab.library")}
               selected={activeTab() === "library"}
               onPress={() => activeTab.set("library")}
             />
             <Tab
               testID="gallery-tab-history"
-              label="历史"
+              label={t("gallery.tab.history")}
               selected={activeTab() === "history"}
               onPress={() => activeTab.set("history")}
             />
           </Tabs>
-          <Tabs variant="underline" accessibilityLabel="下划线标签">
+          <Tabs variant="underline" accessibilityLabel={t("gallery.tab.underlineGroup")}>
             <Tab
-              label="全部"
+              label={t("gallery.tab.all")}
               selected={activeTab() === "discover"}
               onPress={() => activeTab.set("discover")}
             />
             <Tab
-              label="已缓存"
+              label={t("gallery.tab.cached")}
               selected={activeTab() === "library"}
               onPress={() => activeTab.set("library")}
             />
           </Tabs>
-          <ToggleGroup accessibilityLabel="阅读偏好">
+          <ToggleGroup accessibilityLabel={t("gallery.tab.readingPrefs")}>
             <Toggle
-              label="条漫"
+              label={t("gallery.tab.webtoon")}
               pressed={filterBold()}
               onChange={(e) => filterBold.set(e.pressed)}
             />
             <Toggle
-              label="紧凑网格"
+              label={t("gallery.tab.compactGrid")}
               pressed={filterCompact()}
               onChange={(e) => filterCompact.set(e.pressed)}
             />
           </ToggleGroup>
         </Section>
 
-        <Section title="浮层、菜单与反馈">
+        <Section title={t("gallery.section.overlays")}>
           <View class="flex-row flex-wrap gap-2">
             <Menu
               trigger={
                 <Button variant="outline" trailingIcon="chevron-down">
-                  菜单
+                  {t("gallery.overlay.menu")}
                 </Button>
               }
             >
-              <MenuItem label="刷新列表" icon="refresh-cw" />
-              <Submenu label="排序方式">
-                <MenuItem label="最近更新" checked />
-                <MenuItem label="标题排序" checked={false} />
+              <MenuItem label={t("gallery.overlay.refreshList")} icon="refresh-cw" />
+              <Submenu label={t("gallery.overlay.sortBy")}>
+                <MenuItem label={t("gallery.overlay.sortRecent")} checked />
+                <MenuItem label={t("gallery.overlay.sortTitle")} checked={false} />
               </Submenu>
               <MenuSeparator />
-              <MenuItem label="清空缓存" icon="trash" destructive />
+              <MenuItem label={t("gallery.overlay.clearCache")} icon="trash" destructive />
             </Menu>
 
-            <Popover trigger={<Button variant="outline">气泡卡片</Button>}>
+            <Popover trigger={<Button variant="outline">{t("gallery.overlay.popover")}</Button>}>
               <View class="gap-1 max-w-xs">
-                <Text class="text-sm font-medium text-popover-foreground">网络状态</Text>
+                <Text class="text-sm font-medium text-popover-foreground">
+                  {t("gallery.overlay.networkTitle")}
+                </Text>
                 <Text class="text-xs text-muted-foreground">
-                  当前通过 DoH + ECH 解析并连接目标站点。
+                  {t("gallery.overlay.networkBody")}
                 </Text>
               </View>
             </Popover>
@@ -203,7 +233,7 @@ export function Gallery(props: GalleryProps = {}) {
               variant="outline"
               onPress={() => dialogOpen.set(true)}
             >
-              打开对话框…
+              {t("gallery.overlay.openDialog")}
             </Button>
 
             <Button
@@ -211,36 +241,44 @@ export function Gallery(props: GalleryProps = {}) {
               variant="outline"
               onPress={() => sheetOpen.set(true)}
             >
-              打开抽屉…
+              {t("gallery.overlay.openSheet")}
             </Button>
           </View>
 
-          <Toast title="已保存至书架" description="后续可在书架中离线阅读" tone="success" />
+          <Toast
+            title={t("gallery.overlay.toastTitle")}
+            description={t("gallery.overlay.toastDescription")}
+            tone="success"
+          />
         </Section>
 
-        <Section title="列表、徽标与状态占位">
+        <Section title={t("gallery.section.display")}>
           <View class="flex-row flex-wrap gap-2">
-            <Badge label="默认" tone="neutral" />
-            <Badge label="主要" tone="primary" icon="compass" />
-            <Badge label="加密连接" tone="success" icon="shield-check" />
-            <Badge label="直连模式" tone="warning" icon="wifi-off" />
-            <Badge label="连接失败" tone="destructive" icon="alert-circle" />
+            <Badge label={t("gallery.display.badgeNeutral")} tone="neutral" />
+            <Badge label={t("gallery.display.badgePrimary")} tone="primary" icon="compass" />
+            <Badge label={t("gallery.display.badgeSuccess")} tone="success" icon="shield-check" />
+            <Badge label={t("gallery.display.badgeWarning")} tone="warning" icon="wifi-off" />
+            <Badge
+              label={t("gallery.display.badgeDestructive")}
+              tone="destructive"
+              icon="alert-circle"
+            />
           </View>
           <Separator />
           <View class="gap-1">
             <ListItem
               leadingIcon="book-open"
-              title="示例漫画作品"
-              subtitle="第 12 话 · 2 分钟前"
+              title={t("gallery.display.sampleManga")}
+              subtitle={t("gallery.display.sampleMangaSubtitle")}
               trailingText="12/48"
               selected
               onPress={() => undefined}
             />
             <ListItem
               leadingIcon="image"
-              title="插画合集"
-              subtitle="8 张原图"
-              trailingText="已缓存"
+              title={t("gallery.display.sampleIllustration")}
+              subtitle={t("gallery.display.sampleIllustrationSubtitle")}
+              trailingText={t("gallery.display.cachedTag")}
               onPress={() => undefined}
             />
           </View>
@@ -254,9 +292,13 @@ export function Gallery(props: GalleryProps = {}) {
           </View>
           <Empty
             icon="bookmark"
-            title="书架为空"
-            description="在发现页浏览并将喜欢的作品加入书架。"
-            action={<Button variant="outline" size="sm">去发现</Button>}
+            title={t("gallery.display.emptyTitle")}
+            description={t("gallery.display.emptyDescription")}
+            action={
+              <Button variant="outline" size="sm">
+                {t("gallery.display.goDiscover")}
+              </Button>
+            }
           />
         </Section>
       </View>
@@ -264,21 +306,21 @@ export function Gallery(props: GalleryProps = {}) {
       <Dialog
         testID="gallery-dialog"
         open={dialogOpen()}
-        title="清除图片缓存？"
-        description="将释放本地缓存目录中的所有预览图，离线下载的章节不受影响。"
+        title={t("gallery.dialog.clearCacheTitle")}
+        description={t("gallery.dialog.clearCacheDescription")}
         role="alertdialog"
         onOpenChange={(e) => dialogOpen.set(e.open)}
         footer={
           <>
             <Button variant="ghost" onPress={() => dialogOpen.set(false)}>
-              取消
+              {t("common.cancel")}
             </Button>
             <Button
               testID="gallery-dialog-confirm"
               variant="destructive"
               onPress={() => dialogOpen.set(false)}
             >
-              清除
+              {t("gallery.dialog.clearAction")}
             </Button>
           </>
         }
@@ -287,12 +329,14 @@ export function Gallery(props: GalleryProps = {}) {
       <Sheet
         testID="gallery-sheet"
         open={sheetOpen()}
-        title="阅读设置"
+        title={t("gallery.sheet.readerSettingsTitle")}
         onOpenChange={(e) => sheetOpen.set(e.open)}
       >
-        <Text class="text-sm text-muted-foreground">可在此调整阅读方向、缩放模式与排版。</Text>
+        <Text class="text-sm text-muted-foreground">
+          {t("gallery.sheet.readerSettingsDescription")}
+        </Text>
         <Button variant="primary" onPress={() => sheetOpen.set(false)}>
-          完成
+          {t("common.done")}
         </Button>
       </Sheet>
     </Scroll>

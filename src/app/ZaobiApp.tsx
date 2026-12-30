@@ -1,12 +1,14 @@
 import { computed, signal, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
+import { loadSavedLocale } from "../core/i18n";
 import { Badge, Button, Gallery, StartupStatus } from "../ui";
 
-export const STARTUP_STAGES = [
-  "正在初始化…",
-  "正在连接初始服务器…",
-  "正在获取加密配置…",
-  "正在测试加密连接…",
+export const STARTUP_STAGE_KEYS = [
+  "startup.stage.init",
+  "startup.stage.connectBootstrap",
+  "startup.stage.fetchConfig",
+  "startup.stage.verifyConnection",
 ] as const;
 
 export const DEFAULT_MIN_STAGE_MS = 320;
@@ -86,15 +88,16 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
     }
   }
 
+  void loadSavedLocale();
   void runStartup();
 
   return (
     <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] items-center justify-center gap-4 bg-background">
       {loading() ? (
         <StartupStatus
-          label={STARTUP_STAGES[step()]}
+          label={t(STARTUP_STAGE_KEYS[step()])}
           step={step() + 1}
-          total={STARTUP_STAGES.length}
+          total={STARTUP_STAGE_KEYS.length}
           error={error()}
           onRetry={() => void runStartup()}
           onSkip={() => void skipToDirect()}
@@ -112,8 +115,8 @@ function MainPlaceholder(props: { status: EchStatus }) {
   const isEch = () => props.status.mode === "ech";
   const modeLabel = () =>
     isEch()
-      ? `DoH + ECH 已就绪（${props.status.cfCidrCount} 个 CF 网段）`
-      : "直连模式（已跳过 ECH）";
+      ? t("network.status.echReady", { count: props.status.cfCidrCount })
+      : t("network.status.directMode");
 
   return showGallery() ? (
     <Gallery onClose={() => showGallery.set(false)} />
@@ -136,7 +139,7 @@ function MainPlaceholder(props: { status: EchStatus }) {
           size="lg"
           onPress={() => showGallery.set(true)}
         >
-          UI 组件库
+          {t("common.openGallery")}
         </Button>
       </View>
     </View>

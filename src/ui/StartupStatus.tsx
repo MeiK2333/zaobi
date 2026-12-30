@@ -1,4 +1,5 @@
 import { Canvas, createAnimatedValue, effect, Text, token, View } from "nsh";
+import { t } from "nsh/i18n";
 import { Button } from "./Button";
 import { MOTION, motionDuration } from "./motion";
 
@@ -29,7 +30,7 @@ export function StartupStatus(props: StartupStatusProps) {
           testID="startup-ring"
           class="absolute inset-0"
           role="progressbar"
-          accessibilityLabel="启动进度"
+          accessibilityLabel={t("startup.progressLabel")}
           accessibilityValue={{ min: 0, max: 100, now: percent() }}
           draw={(ctx, { width, height }) => {
             const x = width / 2;
@@ -70,10 +71,10 @@ export function StartupStatus(props: StartupStatusProps) {
               leadingIcon="refresh-cw"
               onPress={props.onRetry}
             >
-              重试
+              {t("startup.action.retry")}
             </Button>
             <Button testID="startup-skip" variant="secondary" onPress={props.onSkip}>
-              跳过
+              {t("startup.action.skip")}
             </Button>
           </View>
         </View>

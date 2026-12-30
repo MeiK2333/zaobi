@@ -12,6 +12,7 @@ import {
   View,
 } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { t } from "nsh/i18n";
 import { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
 import { MOTION } from "./motion";
 
@@ -271,7 +272,7 @@ export function Spinner(props: SpinnerProps) {
       class={props.class}
       style={{ width: px(), height: px(), flexShrink: 0 }}
       role="progressbar"
-      accessibilityLabel={props.accessibilityLabel ?? "加载中"}
+      accessibilityLabel={props.accessibilityLabel ?? t("ui.spinner.loading")}
       draw={(ctx, { width, height }) => {
         const cx = width / 2;
         const cy = height / 2;

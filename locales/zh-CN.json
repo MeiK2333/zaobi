@@ -1,0 +1,138 @@
+{
+  "startup": {
+    "progressLabel": "启动进度",
+    "stage": {
+      "init": "正在初始化…",
+      "connectBootstrap": "正在连接初始服务器…",
+      "fetchConfig": "正在获取加密配置…",
+      "verifyConnection": "正在测试加密连接…"
+    },
+    "action": {
+      "retry": "重试",
+      "skip": "跳过"
+    }
+  },
+  "network": {
+    "status": {
+      "echReady": "DoH + ECH 已就绪（%{count} 个 CF 网段）",
+      "directMode": "直连模式（已跳过 ECH）"
+    }
+  },
+  "ui": {
+    "select": {
+      "placeholder": "请选择"
+    },
+    "spinner": {
+      "loading": "加载中"
+    }
+  },
+  "common": {
+    "back": "返回",
+    "cancel": "取消",
+    "done": "完成",
+    "openGallery": "UI 组件库"
+  },
+  "language": {
+    "label": "界面语言",
+    "system": "跟随系统",
+    "zhCN": "简体中文",
+    "en": "English"
+  },
+  "gallery": {
+    "title": "UI 组件库",
+    "subtitle": "zaobi 设计系统评审页",
+    "section": {
+      "language": "语言切换",
+      "buttons": "按钮与图标按钮",
+      "inputs": "输入与表单字段",
+      "controls": "开关、复选框与选择器",
+      "tabs": "标签页与切换组",
+      "overlays": "浮层、菜单与反馈",
+      "display": "列表、徽标与状态占位"
+    },
+    "button": {
+      "primary": "主操作",
+      "secondary": "次级操作",
+      "refresh": "刷新",
+      "search": "搜索",
+      "delete": "删除",
+      "small": "小号",
+      "default": "默认",
+      "large": "大号",
+      "saving": "保存中",
+      "disabled": "禁用",
+      "openSettings": "打开设置",
+      "settingsTooltip": "设置"
+    },
+    "input": {
+      "searchLabel": "搜索作品",
+      "searchHint": "支持标题、作者或标签",
+      "searchPlaceholder": "输入关键词…",
+      "bootstrapLabel": "引导 DoH 地址",
+      "bootstrapError": "必须使用 https:// 开头的有效地址",
+      "notesLabel": "备注",
+      "notesPlaceholder": "多行文本输入…"
+    },
+    "control": {
+      "preloadNext": "自动预加载下一话",
+      "indeterminate": "部分选中状态",
+      "enableEch": "启用加密连接（DoH + ECH）",
+      "mediaType": "内容类型",
+      "mediaAll": "全部",
+      "mediaNovel": "小说",
+      "mediaManga": "漫画",
+      "mediaIllustration": "插画"
+    },
+    "tab": {
+      "mainViews": "主视图",
+      "discover": "发现",
+      "library": "书架",
+      "history": "历史",
+      "underlineGroup": "下划线标签",
+      "all": "全部",
+      "cached": "已缓存",
+      "readingPrefs": "阅读偏好",
+      "webtoon": "条漫",
+      "compactGrid": "紧凑网格"
+    },
+    "overlay": {
+      "menu": "菜单",
+      "refreshList": "刷新列表",
+      "sortBy": "排序方式",
+      "sortRecent": "最近更新",
+      "sortTitle": "标题排序",
+      "clearCache": "清空缓存",
+      "popover": "气泡卡片",
+      "networkTitle": "网络状态",
+      "networkBody": "当前通过 DoH + ECH 解析并连接目标站点。",
+      "openDialog": "打开对话框…",
+      "openSheet": "打开抽屉…",
+      "toastTitle": "已保存至书架",
+      "toastDescription": "后续可在书架中离线阅读。"
+    },
+    "display": {
+      "badgeNeutral": "默认",
+      "badgePrimary": "主要",
+      "badgeSuccess": "加密连接",
+      "badgeWarning": "直连模式",
+      "badgeDestructive": "连接失败",
+      "sampleManga": "示例漫画作品",
+      "sampleMangaSubtitle": "第 12 话 · 2 分钟前",
+      "sampleIllustration": "插画合集",
+      "sampleIllustrationSubtitle": "8 张原图",
+      "cachedTag": "已缓存",
+      "emptyTitle": "书架为空",
+      "emptyDescription": "在发现页浏览并将喜欢的作品加入书架。",
+      "goDiscover": "去发现"
+    },
+    "dialog": {
+      "clearCacheTitle": "清除图片缓存？",
+      "clearCacheDescription": "将释放本地缓存目录中的所有预览图，离线下载的章节不受影响。",
+      "clearAction": "清除"
+    },
+    "sheet": {
+      "readerSettingsTitle": "阅读设置",
+      "readerSettingsDescription": "可在此调整阅读方向、缩放模式与排版。"
+    }
+  }
+}

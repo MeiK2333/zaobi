@@ -1,0 +1,138 @@
+{
+  "startup": {
+    "progressLabel": "Startup progress",
+    "stage": {
+      "init": "Initializing…",
+      "connectBootstrap": "Connecting to bootstrap server…",
+      "fetchConfig": "Fetching encryption config…",
+      "verifyConnection": "Testing encrypted connection…"
+    },
+    "action": {
+      "retry": "Retry",
+      "skip": "Skip"
+    }
+  },
+  "network": {
+    "status": {
+      "echReady": "DoH + ECH ready (%{count} CF ranges)",
+      "directMode": "Direct mode (ECH skipped)"
+    }
+  },
+  "ui": {
+    "select": {
+      "placeholder": "Select an option"
+    },
+    "spinner": {
+      "loading": "Loading"
+    }
+  },
+  "common": {
+    "back": "Back",
+    "cancel": "Cancel",
+    "done": "Done",
+    "openGallery": "UI gallery"
+  },
+  "language": {
+    "label": "Language",
+    "system": "System",
+    "zhCN": "简体中文",
+    "en": "English"
+  },
+  "gallery": {
+    "title": "UI gallery",
+    "subtitle": "zaobi design system review",
+    "section": {
+      "language": "Language",
+      "buttons": "Buttons & icon buttons",
+      "inputs": "Inputs & form fields",
+      "controls": "Switches, checkboxes & select",
+      "tabs": "Tabs & toggle groups",
+      "overlays": "Overlays, menus & feedback",
+      "display": "Lists, badges & placeholders"
+    },
+    "button": {
+      "primary": "Primary action",
+      "secondary": "Secondary action",
+      "refresh": "Refresh",
+      "search": "Search",
+      "delete": "Delete",
+      "small": "Small",
+      "default": "Default",
+      "large": "Large",
+      "saving": "Saving",
+      "disabled": "Disabled",
+      "openSettings": "Open settings",
+      "settingsTooltip": "Settings"
+    },
+    "input": {
+      "searchLabel": "Search works",
+      "searchHint": "Matches title, author, or tag",
+      "searchPlaceholder": "Enter keywords…",
+      "bootstrapLabel": "Bootstrap DoH URL",
+      "bootstrapError": "Must be a valid URL starting with https://",
+      "notesLabel": "Notes",
+      "notesPlaceholder": "Multiline input…"
+    },
+    "control": {
+      "preloadNext": "Preload next chapter automatically",
+      "indeterminate": "Indeterminate state",
+      "enableEch": "Enable encrypted connection (DoH + ECH)",
+      "mediaType": "Media type",
+      "mediaAll": "All",
+      "mediaNovel": "Novel",
+      "mediaManga": "Manga",
+      "mediaIllustration": "Illustration"
+    },
+    "tab": {
+      "mainViews": "Main views",
+      "discover": "Discover",
+      "library": "Library",
+      "history": "History",
+      "underlineGroup": "Underline tabs",
+      "all": "All",
+      "cached": "Cached",
+      "readingPrefs": "Reading preferences",
+      "webtoon": "Webtoon",
+      "compactGrid": "Compact grid"
+    },
+    "overlay": {
+      "menu": "Menu",
+      "refreshList": "Refresh list",
+      "sortBy": "Sort by",
+      "sortRecent": "Recently updated",
+      "sortTitle": "Title",
+      "clearCache": "Clear cache",
+      "popover": "Popover",
+      "networkTitle": "Network status",
+      "networkBody": "Resolving and connecting to target sites via DoH + ECH.",
+      "openDialog": "Open dialog…",
+      "openSheet": "Open sheet…",
+      "toastTitle": "Saved to library",
+      "toastDescription": "Available for offline reading in your library."
+    },
+    "display": {
+      "badgeNeutral": "Default",
+      "badgePrimary": "Primary",
+      "badgeSuccess": "Encrypted",
+      "badgeWarning": "Direct",
+      "badgeDestructive": "Failed",
+      "sampleManga": "Sample manga work",
+      "sampleMangaSubtitle": "Chapter 12 · 2 min ago",
+      "sampleIllustration": "Illustration set",
+      "sampleIllustrationSubtitle": "8 original images",
+      "cachedTag": "Cached",
+      "emptyTitle": "Library is empty",
+      "emptyDescription": "Browse Discover and save works you like to your library.",
+      "goDiscover": "Go to Discover"
+    },
+    "dialog": {
+      "clearCacheTitle": "Clear image cache?",
+      "clearCacheDescription": "Frees cached preview images on disk. Downloaded chapters are kept.",
+      "clearAction": "Clear"
+    },
+    "sheet": {
+      "readerSettingsTitle": "Reader settings",
+      "readerSettingsDescription": "Adjust reading direction, zoom mode, and typography here."
+    }
+  }
+}

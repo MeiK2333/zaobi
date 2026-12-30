@@ -1,4 +1,5 @@
 import { platform, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 import {
   Checkbox as BaseCheckbox,
   Select as BaseSelect,
@@ -121,7 +122,7 @@ export function Select(props: SelectProps) {
 
   const currentLabel = () => {
     const selected = props.items.find((item) => item.value === props.value);
-    return selected?.label ?? props.placeholder ?? "请选择";
+    return selected?.label ?? props.placeholder ?? t("ui.select.placeholder");
   };
 
   const triggerHeight = platform.desktop ? "min-h-8 px-3 text-sm" : "min-h-11 px-3.5 text-base";

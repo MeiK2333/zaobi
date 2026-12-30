@@ -1,11 +1,18 @@
 import { expect, open, test } from "nsh/test";
 import { Ech } from "zaobi-native";
 
-const STAGES = [
+const ZH_STAGES = [
   "正在初始化…",
   "正在连接初始服务器…",
   "正在获取加密配置…",
   "正在测试加密连接…",
+];
+
+const EN_STAGES = [
+  "Initializing…",
+  "Connecting to bootstrap server…",
+  "Fetching encryption config…",
+  "Testing encrypted connection…",
 ];
 
 for (const colorScheme of ["light", "dark"] as const) {
@@ -13,13 +20,14 @@ for (const colorScheme of ["light", "dark"] as const) {
     const app = await open("./test/startup.fixture.tsx", {
       clock: {},
       colorScheme,
+      locale: "zh-CN",
       storage: { scenario: "success" },
     });
     const ring = app.layout("id:startup-ring")!;
     expect(ring.width).toBeGreaterThan(0);
     expect(ring.height).toBe(ring.width);
 
-    for (const [index, label] of STAGES.entries()) {
+    for (const [index, label] of ZH_STAGES.entries()) {
       expect(app.texts()).toContain(`${(index + 1) * 25}%`);
       expect(app.texts()).toContain(label);
       await app.clock!.runFor(600);
@@ -33,9 +41,26 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
+test("4-stage ECH startup renders in English for en-US locale", async () => {
+  const app = await open("./test/startup.fixture.tsx", {
+    clock: {},
+    locale: "en-US",
+    storage: { scenario: "success" },
+  });
+
+  for (const [index, label] of EN_STAGES.entries()) {
+    expect(app.texts()).toContain(`${(index + 1) * 25}%`);
+    expect(app.texts()).toContain(label);
+    await app.clock!.runFor(600);
+  }
+
+  expect(app.texts()).toContain("DoH + ECH ready (22 CF ranges)");
+});
+
 test("startup failure shows error and recovers on retry", async () => {
   const app = await open("./test/startup.fixture.tsx", {
     clock: {},
+    locale: "zh-CN",
     storage: { scenario: "fail-then-retry" },
   });
 
@@ -52,6 +77,7 @@ test("startup failure shows error and recovers on retry", async () => {
 test("startup failure allows skipping to direct mode", async () => {
   const app = await open("./test/startup.fixture.tsx", {
     clock: {},
+    locale: "zh-CN",
     storage: { scenario: "fail-then-skip" },
   });
 
@@ -66,10 +92,11 @@ test("startup failure allows skipping to direct mode", async () => {
 test("fast backend stages still respect minimum display time per step", async () => {
   const app = await open("./test/startup.fixture.tsx", {
     clock: {},
+    locale: "zh-CN",
     storage: { scenario: "instant" },
   });
 
-  for (const [index, label] of STAGES.entries()) {
+  for (const [index, label] of ZH_STAGES.entries()) {
     expect(app.texts()).toContain(`${(index + 1) * 25}%`);
     expect(app.texts()).toContain(label);
     await app.clock!.runFor(320);
@@ -79,8 +106,11 @@ test("fast backend stages still respect minimum display time per step", async ()
 });
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`UI gallery renders core controls and interactions (${colorScheme})`, async () => {
-    const app = await open("./test/gallery.fixture.tsx", { colorScheme });
+  test(`UI gallery renders core controls and live locale switching (${colorScheme})`, async () => {
+    const app = await open("./test/gallery.fixture.tsx", {
+      colorScheme,
+      locale: "zh-CN",
+    });
     expect(app.texts()).toContain("UI 组件库");
     expect(app.texts()).toContain("主操作");
     expect(app.texts()).toContain("自动预加载下一话");
@@ -89,8 +119,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.press("id:gallery-switch");
     await app.press("id:gallery-tab-library");
 
+    // Live switch to English
+    await app.press("id:gallery-lang-en");
+    expect(app.texts()).toContain("UI gallery");
+    expect(app.texts()).toContain("Primary action");
+
     await app.press("id:gallery-open-dialog");
-    expect(app.texts()).toContain("清除图片缓存？");
+    expect(app.texts()).toContain("Clear image cache?");
     await app.press("id:gallery-dialog-confirm");
   });
 }
