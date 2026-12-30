@@ -1,13 +1,13 @@
 import type { MediaKind } from "../core/types";
 import { createPixivSource } from "./illustration/pixiv";
 import { createMangaCopySource } from "./manga/mangacopy";
-import { createGutendexSource } from "./novel/gutendex";
+import { createBanshanrenSource } from "./novel/banshanren";
 import type { SourceAdapter } from "./types";
 
 const BUILTIN_SOURCES: SourceAdapter[] = [
   createMangaCopySource(),
   createPixivSource(),
-  createGutendexSource(),
+  createBanshanrenSource(),
 ];
 
 export function registerSource(adapter: SourceAdapter): void {

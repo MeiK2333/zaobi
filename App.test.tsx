@@ -2,7 +2,7 @@ import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
 import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
 import { createMangaCopySource } from "./src/sources/manga/mangacopy";
-import { createGutendexSource } from "./src/sources/novel/gutendex";
+import { createBanshanrenSource } from "./src/sources/novel/banshanren";
 import type { HttpTransport } from "./src/sources/types";
 
 const ZH_STAGES = [
@@ -527,50 +527,70 @@ test("MangaReader and IllustrationViewer support mode switching and navigation",
   await Db.removeHistory("gutendex:1342");
 });
 
-test("Gutendex novel source adapter parses books and chapter text", async () => {
+test("Banshanren novel source adapter parses cards, chapters, and prose", async () => {
   const mockTransport: HttpTransport = {
     async fetch(req) {
-      if (req.url.includes("gutendex.com/books?")) {
+      if (req.url.includes("www.banshanren.com/all/")) {
         return {
           status: 200,
           url: req.url,
           headers: {},
-          bodyText: JSON.stringify({
-            count: 1,
-            next: null,
-            results: [
-              {
-                id: 1342,
-                title: "Pride and Prejudice",
-                authors: [{ name: "Austen, Jane" }],
-                subjects: ["England -- Fiction"],
-                formats: {
-                  "image/jpeg": "https://gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg",
-                  "text/plain; charset=utf-8": "https://gutenberg.org/ebooks/1342.txt.utf-8",
-                },
-              },
-            ],
-          }),
+          bodyText: `
+            <a href="/novel/demo-book" class="latest-card" title="示例小说">
+              <img data-src="https://b.swiftpipe.net/image/cover/demo.webp" />
+              <div class="latest-title">示例小说</div>
+              <div class="latest-desc">这是一段简介。</div>
+            </a>
+          `,
         };
       }
-      if (req.url.includes("1342.txt.utf-8")) {
+      if (req.url.includes("www.banshanren.com/novel/demo-book/101")) {
         return {
           status: 200,
           url: req.url,
           headers: {},
-          bodyText: "Paragraph one.\n\nParagraph two.",
+          bodyText: `
+            <article class="rd-content" id="rdContent">
+              <p class="rd-p" data-pid="0">第一段正文。<button type="button" class="rd-p-cmt"><span>6</span></button></p>
+              <p class="rd-p" data-pid="1">第二段正文。</p>
+            </article>
+          `,
+        };
+      }
+      if (req.url.includes("www.banshanren.com/novel/demo-book")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: `
+            <meta property="og:title" content="《示例小说》测试作者 - 搬山人小说网">
+            <meta property="og:image" content="https://b.swiftpipe.net/thumb/demo.webp">
+            <meta property="og:description" content="简介内容">
+            <h1>示例小说</h1>
+            <a href="/novel/demo-book/101" class="dt-cat-row" title="第1章 开篇">
+              <span class="dt-cat-row-name">第1章 开篇</span>
+            </a>
+          `,
         };
       }
       throw new Error(`unexpected URL: ${req.url}`);
     },
   };
 
-  const gutendex = createGutendexSource(mockTransport);
-  const page = await gutendex.discover("novel", "popular");
+  const bsr = createBanshanrenSource(mockTransport);
+  const page = await bsr.discover("novel", "popular");
   expect(page.items.length).toBe(1);
-  expect(page.items[0].id).toBe("gutendex:1342");
-  expect(page.items[0].kind).toBe("novel");
-  const blocks = await gutendex.getNovelContent!("https://gutenberg.org/ebooks/1342.txt.utf-8");
-  expect(blocks.length).toBe(2);
-  expect(blocks[0]).toEqual({ type: "text", text: "Paragraph one." });
+  expect(page.items[0].id).toBe("banshanren:demo-book");
+  expect(page.items[0].title).toBe("示例小说");
+
+  const detail = await bsr.getDetail("demo-book");
+  expect(detail.item.authors[0]?.name).toBe("测试作者");
+  expect(detail.chapters!.length).toBe(1);
+  expect(detail.chapters![0].title).toBe("第1章 开篇");
+
+  const blocks = await bsr.getNovelContent!(detail.chapters![0].externalId);
+  expect(blocks).toEqual([
+    { type: "text", text: "第一段正文。" },
+    { type: "text", text: "第二段正文。" },
+  ]);
 });
