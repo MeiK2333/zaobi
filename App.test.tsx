@@ -1,7 +1,7 @@
 import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
 import { createDanbooruSource } from "./src/sources/illustration/danbooru";
-import { createMangaDexSource } from "./src/sources/manga/mangadex";
+import { createMangaCopySource } from "./src/sources/manga/mangacopy";
 import { createGutendexSource } from "./src/sources/novel/gutendex";
 import type { HttpTransport } from "./src/sources/types";
 
@@ -49,7 +49,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.press("id:nav-library");
     expect(app.texts()).toContain("书架为空");
     await app.press("id:library-go-discover");
-    expect(app.texts()).toContain("MangaDex");
+    expect(app.texts()).toContain("拷贝漫画");
     expect(app.texts()).toContain("Danbooru (Safe)");
 
     await app.press("id:nav-history");
@@ -337,42 +337,50 @@ for (const colorScheme of ["light", "dark"] as const) {
   });
 }
 
-test("MangaDex and Danbooru source adapters parse responses via injected transport", async () => {
+test("MangaCopy and Danbooru source adapters parse responses via injected transport", async () => {
   const mockTransport: HttpTransport = {
     async fetch(req) {
-      if (req.url.includes("api.mangadex.org/manga?")) {
+      if (req.url.includes("api.mangacopy.com/api/v3/comics?")) {
         return {
           status: 200,
           url: req.url,
           headers: {},
           bodyText: JSON.stringify({
-            total: 1,
-            data: [
-              {
-                id: "m-1",
-                attributes: {
-                  title: { zh: "测试漫画", en: "Test Manga" },
-                  description: { zh: "简介" },
-                  status: "ongoing",
-                  tags: [{ id: "tag-1", attributes: { name: { en: "Action" } } }],
+            code: 200,
+            results: {
+              total: 1,
+              limit: 24,
+              offset: 0,
+              list: [
+                {
+                  name: "测试拷贝漫画",
+                  path_word: "ceshi-manhua",
+                  cover: "https://hi77-overseas.mangafuna.xyz/cover.jpg",
+                  author: [{ name: "作者甲", path_word: "zuozhe-jia" }],
+                  theme: [{ name: "冒险", path_word: "maoxian" }],
+                  status: { value: 0 },
                 },
-                relationships: [
-                  { id: "c-1", type: "cover_art", attributes: { fileName: "cover.jpg" } },
-                  { id: "a-1", type: "author", attributes: { name: "Author X" } },
-                ],
-              },
-            ],
+              ],
+            },
           }),
         };
       }
-      if (req.url.includes("api.mangadex.org/at-home/server/ch-1")) {
+      if (req.url.includes("api.mangacopy.com/api/v3/comic/ceshi-manhua/chapter2/ch-uuid")) {
         return {
           status: 200,
           url: req.url,
           headers: {},
           bodyText: JSON.stringify({
-            baseUrl: "https://uploads.mangadex.org",
-            chapter: { hash: "abc", data: ["1.png"], dataSaver: ["1.jpg"] },
+            code: 200,
+            results: {
+              chapter: {
+                contents: [
+                  { url: "https://cdn.mangacopy.com/p2.c800x.webp" },
+                  { url: "https://cdn.mangacopy.com/p1.c800x.webp" },
+                ],
+                words: [1, 0],
+              },
+            },
           }),
         };
       }
@@ -400,14 +408,17 @@ test("MangaDex and Danbooru source adapters parse responses via injected transpo
     },
   };
 
-  const mangaDex = createMangaDexSource(mockTransport);
-  const mangaPage = await mangaDex.discover("manga", "popular");
+  const mangaCopy = createMangaCopySource(mockTransport);
+  const mangaPage = await mangaCopy.discover("manga", "popular");
   expect(mangaPage.items.length).toBe(1);
-  expect(mangaPage.items[0].id).toBe("mangadex:m-1");
-  expect(mangaPage.items[0].title).toBe("测试漫画");
-  const pages = await mangaDex.getMangaPages!("ch-1");
-  expect(pages[0].url).toBe("https://uploads.mangadex.org/data-saver/abc/1.jpg");
-  expect(pages[0].originalUrl).toBe("https://uploads.mangadex.org/data/abc/1.png");
+  expect(mangaPage.items[0].id).toBe("mangacopy:ceshi-manhua");
+  expect(mangaPage.items[0].title).toBe("测试拷贝漫画");
+  expect(mangaPage.items[0].coverReferer).toBe("https://www.mangacopy.com/");
+  const pages = await mangaCopy.getMangaPages!("ceshi-manhua/ch-uuid");
+  // Verify `words: [1, 0]` reordered p1 before p2 and upgraded originalUrl
+  expect(pages[0].url).toBe("https://cdn.mangacopy.com/p1.c800x.webp");
+  expect(pages[0].originalUrl).toBe("https://cdn.mangacopy.com/p1.c1500x.webp");
+  expect(pages[1].url).toBe("https://cdn.mangacopy.com/p2.c800x.webp");
 
   const danbooru = createDanbooruSource(mockTransport);
   const illustPage = await danbooru.discover("illustration", "popular");
