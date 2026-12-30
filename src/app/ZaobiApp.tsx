@@ -3,6 +3,7 @@ import { t } from "nsh/i18n";
 import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
 import { loadSavedLocale } from "../core/i18n";
 import { loadSavedAppearance } from "../core/theme";
+import { SpikePage } from "../pages/SpikePage";
 import { Badge, Button, Gallery, StartupStatus } from "../ui";
 
 export const STARTUP_STAGE_KEYS = [
@@ -113,7 +114,7 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
 
 function MainPlaceholder(props: { status: EchStatus }) {
   const count = signal(0);
-  const showGallery = signal(false);
+  const activeTool = signal<"home" | "gallery" | "spike">("home");
   const isEch = () => props.status.mode === "ech";
   const modeLabel = () =>
     isEch()
@@ -122,8 +123,10 @@ function MainPlaceholder(props: { status: EchStatus }) {
 
   return (
     <View class="flex-1 w-full items-center justify-center">
-      {showGallery() ? (
-        <Gallery onClose={() => showGallery.set(false)} />
+      {activeTool() === "gallery" ? (
+        <Gallery onClose={() => activeTool.set("home")} />
+      ) : activeTool() === "spike" ? (
+        <SpikePage onClose={() => activeTool.set("home")} />
       ) : (
         <View class="items-center gap-4">
           <Badge
@@ -133,7 +136,7 @@ function MainPlaceholder(props: { status: EchStatus }) {
             icon={isEch() ? "shield-check" : "wifi-off"}
           />
           <Text class="text-3xl font-semibold text-foreground tabular-nums">{count()}</Text>
-          <View class="flex-row items-center gap-3">
+          <View class="flex-row flex-wrap items-center justify-center gap-3">
             <Button variant="primary" size="lg" onPress={() => count.update((c) => c + 1)}>
               Tap
             </Button>
@@ -141,9 +144,17 @@ function MainPlaceholder(props: { status: EchStatus }) {
               testID="open-gallery"
               variant="outline"
               size="lg"
-              onPress={() => showGallery.set(true)}
+              onPress={() => activeTool.set("gallery")}
             >
               {t("common.openGallery")}
+            </Button>
+            <Button
+              testID="open-spike"
+              variant="outline"
+              size="lg"
+              onPress={() => activeTool.set("spike")}
+            >
+              {t("common.openSpike")}
             </Button>
           </View>
         </View>

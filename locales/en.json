@@ -30,7 +30,51 @@
     "back": "Back",
     "cancel": "Cancel",
     "done": "Done",
-    "openGallery": "UI gallery"
+    "openGallery": "UI gallery",
+    "openSpike": "Image pipeline spike"
+  },
+  "spike": {
+    "title": "Phase 0 Spike",
+    "subtitle": "Local image cache, virtualized list, zoom, and export checks",
+    "tab": {
+      "cache": "Image cache (S1/S2/S5)",
+      "list": "Long list (S3)",
+      "zoom": "Zoom & paging (S4)"
+    },
+    "cache": {
+      "urlLabel": "Image URL",
+      "urlPlaceholder": "Enter https:// image URL…",
+      "refererLabel": "Referer (optional)",
+      "refererPlaceholder": "e.g. https://example.com/",
+      "resolveAction": "Download & render",
+      "refreshStats": "Refresh stats",
+      "clearCache": "Clear cache",
+      "saveImage": "Save as…",
+      "statsTitle": "Disk cache stats",
+      "statsSummary": "%{count} files · %{kb} KB",
+      "statusHit": "Disk cache hit",
+      "statusMiss": "Downloaded & cached",
+      "loadedPixels": "Native decoded size: %{width} × %{height} px",
+      "loadPending": "Waiting for native image load…",
+      "emptyTitle": "No test image loaded",
+      "emptyDescription": "Enter an image URL to verify Rust disk caching and local file:// rendering.",
+      "savedMessage": "Saved to %{path}",
+      "saveUnsupported": "Mobile photo library export will be wired in Phase 2."
+    },
+    "list": {
+      "singleColumn": "Single column",
+      "twoColumns": "2-column grid",
+      "prefetchStatus": "Prefetch window: %{range}",
+      "prefetchIdle": "Scroll list to trigger onPrefetch",
+      "itemTitle": "Sample page #%{index}"
+    },
+    "zoom": {
+      "pageStatus": "Page %{current} / %{total} · Zoom %{scale}×",
+      "prevPage": "Previous",
+      "nextPage": "Next",
+      "reset": "1×",
+      "hint": "Paging locks automatically while zoomed above 1× to avoid pan/swipe conflicts."
+    }
   },
   "language": {
     "label": "Language",

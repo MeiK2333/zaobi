@@ -30,7 +30,51 @@
     "back": "返回",
     "cancel": "取消",
     "done": "完成",
-    "openGallery": "UI 组件库"
+    "openGallery": "UI 组件库",
+    "openSpike": "图片管线验证"
+  },
+  "spike": {
+    "title": "Phase 0 技术验证",
+    "subtitle": "本地图片缓存、虚拟化长列表、缩放与保存验证",
+    "tab": {
+      "cache": "图片缓存 (S1/S2/S5)",
+      "list": "长列表 (S3)",
+      "zoom": "缩放翻页 (S4)"
+    },
+    "cache": {
+      "urlLabel": "图片 URL",
+      "urlPlaceholder": "输入 https:// 图片地址…",
+      "refererLabel": "Referer（可选）",
+      "refererPlaceholder": "例如 https://example.com/",
+      "resolveAction": "下载并加载",
+      "refreshStats": "刷新统计",
+      "clearCache": "清空缓存",
+      "saveImage": "另存为…",
+      "statsTitle": "磁盘缓存统计",
+      "statsSummary": "%{count} 张 · %{kb} KB",
+      "statusHit": "命中磁盘缓存",
+      "statusMiss": "已下载并缓存",
+      "loadedPixels": "原生解码尺寸：%{width} × %{height} px",
+      "loadPending": "等待原生图片加载…",
+      "emptyTitle": "尚未加载测试图片",
+      "emptyDescription": "输入任意图片 URL 点击下载，验证 Rust 缓存与本地 file:// 渲染。",
+      "savedMessage": "已保存至 %{path}",
+      "saveUnsupported": "移动端系统相册写入将在 Phase 2 接入原生扩展。"
+    },
+    "list": {
+      "singleColumn": "单列条漫",
+      "twoColumns": "双列网格",
+      "prefetchStatus": "预取窗口：%{range}",
+      "prefetchIdle": "滚动列表以触发 onPrefetch",
+      "itemTitle": "测试页 #%{index}"
+    },
+    "zoom": {
+      "pageStatus": "第 %{current} / %{total} 页 · 缩放 %{scale}×",
+      "prevPage": "上一页",
+      "nextPage": "下一页",
+      "reset": "1×",
+      "hint": "缩放大于 1× 时自动锁定翻页，避免平移与切页手势冲突。"
+    }
   },
   "language": {
     "label": "界面语言",

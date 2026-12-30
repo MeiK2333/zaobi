@@ -7,6 +7,7 @@
 mod ech;
 mod error;
 mod http;
+mod image_cache;
 
 use std::future::Future;
 use std::sync::OnceLock;
@@ -15,18 +16,31 @@ use nsh_core::prelude::*;
 
 pub use ech::EchStatus;
 pub use http::{HttpFetchRequest, HttpFetchResponse};
+pub use image_cache::{
+    ImageCacheStats, ImagePrefetchItem, ImageResolveRequest, ImageSaveRequest, ImageSaveResult,
+    ResolvedImage,
+};
 
 use error::{NativeError, Result};
 use http::HttpClient;
+use image_cache::ImageCacheManager;
 
 #[native_module("zaobi-native")]
 fn native(registry: &mut Registry) {
-    registry.module::<Ech>().module::<Http>();
+    registry
+        .module::<Ech>()
+        .module::<Http>()
+        .module::<ImageCache>();
 }
 
 fn http_client() -> &'static HttpClient {
     static CLIENT: OnceLock<HttpClient> = OnceLock::new();
     CLIENT.get_or_init(HttpClient::default)
+}
+
+fn image_cache() -> &'static ImageCacheManager {
+    static CACHE: OnceLock<ImageCacheManager> = OnceLock::new();
+    CACHE.get_or_init(ImageCacheManager::default)
 }
 
 fn tokio_runtime() -> Result<&'static tokio::runtime::Runtime> {
@@ -106,5 +120,59 @@ impl Http {
     /// Perform an HTTP request through the native client.
     pub async fn fetch(req: HttpFetchRequest) -> std::result::Result<HttpFetchResponse, JsError> {
         run_on_tokio(async move { http_client().fetch(req).await }).await
+    }
+}
+
+/// Disk-backed image cache routed through the native HTTP client.
+#[module]
+pub struct ImageCache;
+
+#[module]
+impl ImageCache {
+    /// Download (if missing) and return local cache metadata for an image URL.
+    pub async fn resolve(
+        req: ImageResolveRequest,
+    ) -> std::result::Result<ResolvedImage, JsError> {
+        run_on_tokio(async move { image_cache().resolve(http_client(), req).await }).await
+    }
+
+    /// Warm the disk cache for upcoming images in the background.
+    pub async fn prefetch(items: Vec<ImagePrefetchItem>) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move {
+            let runtime = tokio_runtime()?;
+            for item in items.into_iter().take(16) {
+                runtime.spawn(async move {
+                    let _ = image_cache()
+                        .resolve(
+                            http_client(),
+                            ImageResolveRequest {
+                                url: item.url,
+                                referer: item.referer,
+                                timeout_ms: Some(15_000),
+                            },
+                        )
+                        .await;
+                });
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Return entry count, directory path, and total disk size of cached images.
+    pub async fn stats() -> std::result::Result<ImageCacheStats, JsError> {
+        run_on_tokio(async move { image_cache().stats().await }).await
+    }
+
+    /// Delete all cached images and return the number of removed entries.
+    pub async fn clear() -> std::result::Result<u32, JsError> {
+        run_on_tokio(async move { image_cache().clear().await }).await
+    }
+
+    /// Copy a cached image file to a user-selected absolute destination path.
+    pub async fn save_file(
+        req: ImageSaveRequest,
+    ) -> std::result::Result<ImageSaveResult, JsError> {
+        run_on_tokio(async move { image_cache().save_file(req).await }).await
     }
 }

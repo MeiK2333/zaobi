@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { Ech } from "zaobi-native";
+import { Ech, ImageCache } from "zaobi-native";
 
 const ZH_STAGES = [
   "正在初始化…",
@@ -180,3 +180,56 @@ test("native Ech bridge switches to direct mode and reports status", async () =>
   expect(status.cfCidrCount).toBe(0);
   expect(status.expiresAt).toBe(null);
 });
+
+test("native ImageCache bridge reports stats and clears cache", async () => {
+  const before = await ImageCache.stats();
+  expect(before.cacheDir.length).toBeGreaterThan(0);
+  expect(before.entryCount).toBeGreaterThanOrEqual(0);
+  expect(before.totalBytes).toBeGreaterThanOrEqual(0);
+
+  const removed = await ImageCache.clear();
+  expect(removed).toBeGreaterThanOrEqual(0);
+  const after = await ImageCache.stats();
+  expect(after.entryCount).toBe(0);
+  expect(after.totalBytes).toBe(0);
+});
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`Spike page exercises cache, virtualized list, and zoom/paging (${colorScheme})`, async () => {
+    const app = await open("./test/spike.fixture.tsx", {
+      colorScheme,
+      locale: "zh-CN",
+    });
+
+    expect(app.texts()).toContain("Phase 0 技术验证");
+    expect(app.texts()).toContain("磁盘缓存统计");
+
+    // S3: Switch to virtualized 60-item list and toggle column count
+    await app.press("id:spike-tab-list");
+    expect(app.texts()).toContain("单列条漫");
+    expect(app.texts()).toContain("测试页 #1");
+    await app.press("id:spike-list-col-2");
+    expect(app.texts()).toContain("测试页 #1");
+
+    // S4: Switch to zoom & paging and verify zoom locks paging
+    await app.press("id:spike-tab-zoom");
+    expect(app.texts()).toContain("第 1 / 4 页 · 缩放 1.0×");
+    await app.press("id:spike-zoom-next");
+    expect(app.texts()).toContain("第 2 / 4 页 · 缩放 1.0×");
+
+    await app.press("id:spike-zoom-2x");
+    expect(app.texts()).toContain("第 2 / 4 页 · 缩放 2.0×");
+    // Paging button is disabled while zoomed in
+    let disabledError: string | null = null;
+    try {
+      await app.press("id:spike-zoom-next");
+    } catch (err) {
+      disabledError = err instanceof Error ? err.message : String(err);
+    }
+    expect(disabledError).toContain("disabled");
+
+    await app.press("id:spike-zoom-1x");
+    await app.press("id:spike-zoom-prev");
+    expect(app.texts()).toContain("第 1 / 4 页 · 缩放 1.0×");
+  });
+}

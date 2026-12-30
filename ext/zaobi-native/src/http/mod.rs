@@ -54,6 +54,12 @@ pub struct HttpFetchResponse {
     pub body_text: String,
 }
 
+/// Binary response returned internally for image and asset downloads.
+pub(crate) struct HttpBytesResponse {
+    pub content_type: Option<String>,
+    pub bytes: Vec<u8>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum NetworkMode {
     Ech,
@@ -319,6 +325,74 @@ impl HttpClient {
             url: final_url,
             headers,
             body_text,
+        })
+    }
+
+    /// Download raw bytes using the active network mode (DoH + ECH or Direct)
+    /// with optional `Referer` injection.
+    pub(crate) async fn fetch_bytes(
+        &self,
+        raw_url: &str,
+        referer: Option<&str>,
+        timeout_ms: Option<u32>,
+    ) -> Result<HttpBytesResponse> {
+        let url = Url::parse(raw_url.trim()).map_err(|_| NativeError::InvalidInput {
+            field: "url",
+            reason: "must be an absolute http/https URL".into(),
+        })?;
+        if url.scheme() != "http" && url.scheme() != "https" {
+            return Err(NativeError::InvalidInput {
+                field: "url",
+                reason: "scheme must be http or https".into(),
+            });
+        }
+
+        let timeout = timeout_ms.map(|ms| Duration::from_millis(ms as u64));
+        let referer = referer
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(ToOwned::to_owned);
+
+        let response = self
+            .send(&url, |client| {
+                let mut builder = client.get(url.as_str());
+                if let Some(ref value) = referer {
+                    builder = builder.header(reqwest::header::REFERER, value.as_str());
+                }
+                if let Some(timeout) = timeout {
+                    builder = builder.timeout(timeout);
+                }
+                builder
+            })
+            .await?;
+
+        let status = response.status();
+        let final_url = response.url().to_string();
+        if !status.is_success() {
+            return Err(NativeError::HttpStatus {
+                url: final_url,
+                status: status.as_u16(),
+            });
+        }
+
+        let content_type = response
+            .headers()
+            .get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .map(|value| value.split(';').next().unwrap_or(value).trim().to_ascii_lowercase());
+
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| NativeError::Network {
+                url: final_url.clone(),
+                reason: error.to_string(),
+            })?
+            .to_vec();
+
+        Ok(HttpBytesResponse {
+            content_type,
+            bytes,
         })
     }
 
