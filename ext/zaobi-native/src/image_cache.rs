@@ -20,6 +20,7 @@ use url::Url;
 
 use crate::error::{NativeError, Result};
 use crate::http::HttpClient;
+use crate::jm;
 
 /// Maximum concurrent remote image downloads.
 const MAX_CONCURRENT_DOWNLOADS: usize = 6;
@@ -131,7 +132,12 @@ impl ImageCacheManager {
         req: ImageResolveRequest,
     ) -> Result<ResolvedImage> {
         let normalized_url = validate_image_url(&req.url)?;
-        let key = cache_key(&normalized_url);
+        let parsed_url = Url::parse(&normalized_url).map_err(|_| NativeError::InvalidInput {
+            field: "url",
+            reason: "must be an absolute http/https URL".into(),
+        })?;
+        let key_source = jm::cache_key_override(&parsed_url).unwrap_or_else(|| normalized_url.clone());
+        let key = cache_key(&key_source);
 
         tokio::fs::create_dir_all(&self.cache_dir)
             .await
@@ -173,9 +179,46 @@ impl ImageCacheManager {
                 .await
                 .map_err(|_| NativeError::Unexpected("image download semaphore closed".into()))?;
 
-            let response = http
-                .fetch_bytes(&normalized_url, req.referer.as_deref(), req.timeout_ms)
-                .await?;
+            let mut response = if jm::is_jm_image_url(&parsed_url) {
+                let headers = jm::image_headers();
+                let mut candidates = vec![normalized_url.clone()];
+                candidates.extend(jm::image_alternates(&parsed_url));
+                let mut last_err = None;
+                let mut fetched = None;
+                for candidate in candidates {
+                    match http
+                        .fetch_bytes_with_headers(&candidate, &headers, req.timeout_ms)
+                        .await
+                    {
+                        Ok(ok) => {
+                            fetched = Some(ok);
+                            break;
+                        }
+                        Err(err) => last_err = Some(err),
+                    }
+                }
+                match fetched {
+                    Some(ok) => ok,
+                    None => {
+                        return Err(last_err.unwrap_or_else(|| NativeError::Network {
+                            url: normalized_url.clone(),
+                            reason: "all JM CDN mirrors failed".into(),
+                        }));
+                    }
+                }
+            } else {
+                http.fetch_bytes(&normalized_url, req.referer.as_deref(), req.timeout_ms)
+                    .await?
+            };
+
+            if let Some((photo_id, stem)) = jm::page_image_parts(&parsed_url) {
+                let sid = jm::scramble_id(http, &photo_id).await;
+                let segments = jm::segment_count(sid, &photo_id, &stem);
+                if segments > 0 {
+                    response.bytes = jm::descramble_image(&response.bytes, segments)?;
+                    response.content_type = Some("image/jpeg".into());
+                }
+            }
 
             let mime = header::sniff(&response.bytes)
                 .map(str::to_owned)

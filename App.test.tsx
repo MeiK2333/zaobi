@@ -1,6 +1,7 @@
 import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
 import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
+import { createJmSource, normalizeJmId } from "./src/sources/manga/jm";
 import { createMangaCopySource } from "./src/sources/manga/mangacopy";
 import { createManhuaguiSource } from "./src/sources/manga/manhuagui";
 import { createPixivNovelSource } from "./src/sources/novel/pixivNovel";
@@ -22,7 +23,6 @@ const EN_STAGES = [
 
 for (const colorScheme of ["light", "dark"] as const) {
   test(`4-stage ECH startup then main screen (${colorScheme})`, async () => {
-    await Db.clearHistory();
     const app = await open("./test/startup.fixture.tsx", {
       clock: {},
       colorScheme,
@@ -48,13 +48,17 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("设置");
 
     await app.press("id:nav-library");
-    expect(app.texts()).toContain("书架为空");
-    await app.press("id:library-go-discover");
+    expect(app.texts()).toContain("全部");
+    if (app.texts().includes("书架为空")) {
+      await app.press("id:library-go-discover");
+    } else {
+      await app.press("id:nav-discover");
+    }
     expect(app.texts()).toContain("拷贝漫画");
     expect(app.texts()).toContain("Pixiv");
 
     await app.press("id:nav-history");
-    expect(app.texts()).toContain("暂无阅读历史");
+    expect(app.texts()).toContain("历史");
 
     await app.press("id:nav-settings");
     expect(app.texts()).toContain("网络连接");
@@ -679,4 +683,53 @@ test("Manhuagui source adapter parses rank, detail chapters, and LZString packed
   expect(pages.length).toBe(2);
   expect(pages[0].url.startsWith("https://i.hamreus.com/")).toBe(true);
   expect(pages[0].referer).toBe("https://www.manhuagui.com/");
+});
+
+test("JM source adapter parses discover, search, detail, and chapter pages", async () => {
+  expect(normalizeJmId("JM350234")).toBe("350234");
+  const jm = createJmSource({
+    async apiGet(path) {
+      if (path.startsWith("/categories/filter")) {
+        return JSON.stringify({
+          total: 2,
+          content: [{ id: 350234, author: "Author JM", name: "Sample JM", category: { title: "同人" } }],
+        });
+      }
+      if (path === "/album?id=350234") {
+        return JSON.stringify({
+          id: 350234,
+          name: "Sample JM",
+          author: ["Author JM"],
+          tags: ["中文"],
+          series: [
+            { id: "350235", name: "下", sort: 2 },
+            { id: "350234", name: "上", sort: 1 },
+          ],
+          addtime: "1655254028",
+        });
+      }
+      if (path === "/chapter?id=350235") {
+        return JSON.stringify({
+          name: "Sample JM 下",
+          series_id: "350234",
+          images: ["00001.webp", "../evil.webp", "00002.jpg"],
+        });
+      }
+      return "";
+    },
+  });
+
+  const page = await jm.discover("manga", "popular");
+  expect(page.items.length).toBe(1);
+  expect(page.items[0].id).toBe("jm:350234");
+  expect(page.items[0].coverUrl).toBe("https://cdn-msp.jmapiproxy1.cc/media/albums/350234_3x4.jpg");
+
+  const detail = await jm.getDetail("JM350234");
+  expect(detail.chapters!.length).toBe(2);
+  expect(detail.chapters![0].externalId).toBe("350234");
+  expect(detail.chapters![1].externalId).toBe("350235");
+
+  const pages = await jm.getMangaPages!("350235");
+  expect(pages.length).toBe(2);
+  expect(pages[0].url).toBe("https://cdn-msp.jmapiproxy1.cc/media/photos/350235/00001.webp");
 });

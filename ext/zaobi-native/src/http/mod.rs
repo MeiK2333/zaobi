@@ -383,6 +383,21 @@ impl HttpClient {
         referer: Option<&str>,
         timeout_ms: Option<u32>,
     ) -> Result<HttpBytesResponse> {
+        let mut headers = BTreeMap::new();
+        if let Some(value) = referer.map(str::trim).filter(|v| !v.is_empty()) {
+            headers.insert("referer".to_owned(), value.to_owned());
+        }
+        self.fetch_bytes_with_headers(raw_url, &headers, timeout_ms)
+            .await
+    }
+
+    /// Download raw bytes with arbitrary request headers via the active network mode.
+    pub(crate) async fn fetch_bytes_with_headers(
+        &self,
+        raw_url: &str,
+        headers: &BTreeMap<String, String>,
+        timeout_ms: Option<u32>,
+    ) -> Result<HttpBytesResponse> {
         let url = Url::parse(raw_url.trim()).map_err(|_| NativeError::InvalidInput {
             field: "url",
             reason: "must be an absolute http/https URL".into(),
@@ -395,16 +410,12 @@ impl HttpClient {
         }
 
         let timeout = timeout_ms.map(|ms| Duration::from_millis(ms as u64));
-        let referer = referer
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-            .map(ToOwned::to_owned);
 
         let response = self
             .send(&url, |client| {
                 let mut builder = client.get(url.as_str());
-                if let Some(ref value) = referer {
-                    builder = builder.header(reqwest::header::REFERER, value.as_str());
+                for (name, value) in headers {
+                    builder = builder.header(name.as_str(), value.as_str());
                 }
                 if let Some(timeout) = timeout {
                     builder = builder.timeout(timeout);

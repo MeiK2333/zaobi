@@ -10,6 +10,7 @@ mod ech;
 mod error;
 mod http;
 mod image_cache;
+mod jm;
 
 use std::future::Future;
 use std::sync::OnceLock;
@@ -38,7 +39,8 @@ fn native(registry: &mut Registry) {
         .module::<Http>()
         .module::<ImageCache>()
         .module::<Db>()
-        .module::<Downloads>();
+        .module::<Downloads>()
+        .module::<Jm>();
 }
 
 fn http_client() -> &'static HttpClient {
@@ -320,5 +322,17 @@ impl Downloads {
     /// List all persisted download tasks ordered by most recently updated.
     pub async fn list() -> std::result::Result<Vec<DownloadTaskRow>, JsError> {
         run_on_tokio(async move { database()?.list_download_tasks() }).await
+    }
+}
+
+/// JM (JMComic) signed APP API client with AES-256-ECB decryption and mirror rotation.
+#[module]
+pub struct Jm;
+
+#[module]
+impl Jm {
+    /// Perform a signed GET request against JM's APP API mirrors and return the decrypted JSON string.
+    pub async fn api_get(path_and_query: String) -> std::result::Result<String, JsError> {
+        run_on_tokio(async move { jm::api_get(http_client(), &path_and_query).await }).await
     }
 }
