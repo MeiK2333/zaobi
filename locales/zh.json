@@ -127,6 +127,8 @@
       "network": "网络连接",
       "appearance": "外观与语言",
       "storage": "存储与缓存",
+      "downloads": "离线下载",
+      "backup": "数据备份与恢复",
       "developer": "开发者工具"
     },
     "network": {
@@ -140,6 +142,30 @@
       "clearDialogTitle": "清空图片缓存？",
       "clearDialogDescription": "将删除本地缓存目录中的所有预览图与页面缓存，书架、历史和离线下载不受影响。",
       "clearConfirm": "清空"
+    },
+    "downloads": {
+      "empty": "暂无离线下载任务",
+      "pause": "暂停",
+      "status": {
+        "queued": "排队中",
+        "downloading": "下载中",
+        "completed": "已完成",
+        "paused": "已暂停",
+        "failed": "失败"
+      }
+    },
+    "backup": {
+      "description": "将书架、阅读历史与排版设置导出为 JSON 文件，或从备份恢复。",
+      "exportAction": "导出备份…",
+      "importFileAction": "从文件导入…",
+      "importTextAction": "粘贴 JSON 恢复…",
+      "exportedFile": "备份已导出至 %{path}",
+      "exportedClipboard": "已将 %{length} 字节备份 JSON 复制到剪贴板。",
+      "importedSummary": "已恢复 %{library} 条书架、%{history} 条历史与 %{settings} 项设置。",
+      "importDialogTitle": "导入 JSON 备份",
+      "importDialogDescription": "粘贴此前导出的 zaobi 备份 JSON 内容，按较新时间戳自动合并。",
+      "importPlaceholder": "在此粘贴备份 JSON…",
+      "importConfirm": "恢复"
     },
     "developer": {
       "gallerySubtitle": "查看所有设计系统控件与状态",

@@ -1,7 +1,15 @@
-import { Scroll, signal, Text, View } from "nsh";
+import { platform, Scroll, signal, Text, View } from "nsh";
+import { exportBackup, importBackupFromFile, importBackupFromText } from "../core/backup";
 import { ImageCache, type EchStatus, type ImageCacheStats } from "../core/bridge";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
+import {
+  downloadTasks,
+  pauseDownloadTask,
+  refreshDownloadTasks,
+  removeDownloadTask,
+} from "../core/store";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
+import type { DownloadStatus } from "../core/types";
 import {
   Badge,
   Button,
@@ -9,6 +17,7 @@ import {
   ListItem,
   Separator,
   Surface,
+  Textarea,
   Toggle,
   ToggleGroup,
 } from "../ui";
@@ -21,10 +30,31 @@ export interface SettingsPageProps {
   onOpenSpike: () => void;
 }
 
+function downloadTone(status: DownloadStatus) {
+  switch (status) {
+    case "completed":
+      return "success" as const;
+    case "failed":
+      return "destructive" as const;
+    case "paused":
+      return "warning" as const;
+    case "downloading":
+      return "primary" as const;
+    default:
+      return "neutral" as const;
+  }
+}
+
 export function SettingsPage(props: SettingsPageProps) {
   const stats = signal<ImageCacheStats | null>(null);
   const clearDialogOpen = signal(false);
   const clearing = signal(false);
+  const importDialogOpen = signal(false);
+  const importText = signal("");
+  const backupNotice = signal<string | null>(null);
+  const backupError = signal<string | null>(null);
+  const busyBackup = signal(false);
+
   const isEch = () => props.status.mode === "ech";
   const modeLabel = () =>
     isEch()
@@ -35,7 +65,7 @@ export function SettingsPage(props: SettingsPageProps) {
     try {
       stats.set(await ImageCache.stats());
     } catch {
-      // Keep previous stats if unavailable in test environment.
+      // Keep previous stats if unavailable.
     }
   }
 
@@ -50,7 +80,70 @@ export function SettingsPage(props: SettingsPageProps) {
     }
   }
 
+  async function handleExportBackup() {
+    busyBackup.set(true);
+    backupNotice.set(null);
+    backupError.set(null);
+    try {
+      const outcome = await exportBackup();
+      if (outcome.status === "saved") {
+        backupNotice.set(t("settings.backup.exportedFile", { path: outcome.path }));
+      } else if (outcome.status === "copied") {
+        backupNotice.set(t("settings.backup.exportedClipboard", { length: outcome.length }));
+      }
+    } catch (err) {
+      backupError.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      busyBackup.set(false);
+    }
+  }
+
+  async function handleImportFile() {
+    busyBackup.set(true);
+    backupNotice.set(null);
+    backupError.set(null);
+    try {
+      const result = await importBackupFromFile();
+      if (result) {
+        backupNotice.set(
+          t("settings.backup.importedSummary", {
+            library: result.libraryCount,
+            history: result.historyCount,
+            settings: result.settingsCount,
+          }),
+        );
+      }
+    } catch (err) {
+      backupError.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      busyBackup.set(false);
+    }
+  }
+
+  async function handleImportText() {
+    busyBackup.set(true);
+    backupNotice.set(null);
+    backupError.set(null);
+    try {
+      const result = await importBackupFromText(importText());
+      backupNotice.set(
+        t("settings.backup.importedSummary", {
+          library: result.libraryCount,
+          history: result.historyCount,
+          settings: result.settingsCount,
+        }),
+      );
+      importText.set("");
+      importDialogOpen.set(false);
+    } catch (err) {
+      backupError.set(err instanceof Error ? err.message : String(err));
+    } finally {
+      busyBackup.set(false);
+    }
+  }
+
   void refreshCacheStats();
+  void refreshDownloadTasks().catch(() => undefined);
 
   return (
     <Scroll class="flex-1 w-full bg-background">
@@ -186,6 +279,112 @@ export function SettingsPage(props: SettingsPageProps) {
         </View>
 
         <View class="gap-2">
+          <View class="flex-row items-center justify-between">
+            <Text class="text-xs font-medium text-muted-foreground">
+              {t("settings.section.downloads")}
+            </Text>
+            <Button
+              testID="settings-refresh-downloads"
+              variant="ghost"
+              size="sm"
+              leadingIcon="refresh-cw"
+              onPress={() => void refreshDownloadTasks()}
+            >
+              {t("common.refresh")}
+            </Button>
+          </View>
+          <Surface variant="card" class="gap-2">
+            {downloadTasks().length === 0 ? (
+              <Text class="text-sm text-muted-foreground">{t("settings.downloads.empty")}</Text>
+            ) : (
+              downloadTasks().map((task, idx) => (
+                <View class="gap-2">
+                  {idx > 0 ? <Separator /> : null}
+                  <View class="flex-row flex-wrap items-center justify-between gap-2">
+                    <View class="flex-1 min-w-44 gap-1">
+                      <Text class="text-sm font-medium text-foreground line-clamp-1">{task.title}</Text>
+                      <Text class="text-xs text-muted-foreground tabular-nums">
+                        {`${task.progress} / ${task.total}${task.errorMsg ? ` · ${task.errorMsg}` : ""}`}
+                      </Text>
+                    </View>
+                    <View class="flex-row items-center gap-2">
+                      <Badge
+                        label={t(`settings.downloads.status.${task.status}`)}
+                        tone={downloadTone(task.status)}
+                      />
+                      {task.status === "queued" || task.status === "downloading" ? (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onPress={() => void pauseDownloadTask(task.id)}
+                        >
+                          {t("settings.downloads.pause")}
+                        </Button>
+                      ) : null}
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onPress={() => void removeDownloadTask(task.id)}
+                      >
+                        {t("gallery.button.delete")}
+                      </Button>
+                    </View>
+                  </View>
+                </View>
+              ))
+            )}
+          </Surface>
+        </View>
+
+        <View class="gap-2">
+          <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.backup")}</Text>
+          <Surface variant="card" class="gap-3">
+            <Text class="text-sm text-muted-foreground">{t("settings.backup.description")}</Text>
+            <View class="flex-row flex-wrap items-center gap-2">
+              <Button
+                testID="settings-backup-export"
+                variant="outline"
+                size="sm"
+                leadingIcon="download"
+                loading={busyBackup()}
+                onPress={() => void handleExportBackup()}
+              >
+                {t("settings.backup.exportAction")}
+              </Button>
+              {platform.desktop ? (
+                <Button
+                  testID="settings-backup-import-file"
+                  variant="outline"
+                  size="sm"
+                  loading={busyBackup()}
+                  onPress={() => void handleImportFile()}
+                >
+                  {t("settings.backup.importFileAction")}
+                </Button>
+              ) : null}
+              <Button
+                testID="settings-backup-import-text"
+                variant="ghost"
+                size="sm"
+                onPress={() => importDialogOpen.set(true)}
+              >
+                {t("settings.backup.importTextAction")}
+              </Button>
+            </View>
+            {backupNotice() ? (
+              <Text testID="settings-backup-notice" class="text-xs text-foreground">
+                {backupNotice()}
+              </Text>
+            ) : null}
+            {backupError() ? (
+              <Text testID="settings-backup-error" class="text-xs text-destructive">
+                {backupError()}
+              </Text>
+            ) : null}
+          </Surface>
+        </View>
+
+        <View class="gap-2">
           <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.developer")}</Text>
           <Surface variant="card" class="gap-1 p-2">
             <ListItem
@@ -232,6 +431,35 @@ export function SettingsPage(props: SettingsPageProps) {
           </>
         }
       />
+
+      <Dialog
+        open={importDialogOpen()}
+        onOpenChange={({ open }) => importDialogOpen.set(open)}
+        title={t("settings.backup.importDialogTitle")}
+        description={t("settings.backup.importDialogDescription")}
+        footer={
+          <>
+            <Button variant="outline" onPress={() => importDialogOpen.set(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              testID="settings-backup-import-confirm"
+              variant="primary"
+              loading={busyBackup()}
+              onPress={() => void handleImportText()}
+            >
+              {t("settings.backup.importConfirm")}
+            </Button>
+          </>
+        }
+      >
+        <Textarea
+          testID="settings-backup-textarea"
+          value={importText()}
+          placeholder={t("settings.backup.importPlaceholder")}
+          onChange={({ value }) => importText.set(value)}
+        />
+      </Dialog>
     </Scroll>
   );
 }

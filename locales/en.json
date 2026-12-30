@@ -127,6 +127,8 @@
       "network": "Network",
       "appearance": "Appearance & language",
       "storage": "Storage & cache",
+      "downloads": "Offline downloads",
+      "backup": "Backup & restore",
       "developer": "Developer tools"
     },
     "network": {
@@ -140,6 +142,30 @@
       "clearDialogTitle": "Clear image cache?",
       "clearDialogDescription": "Removes cached previews and pages from disk. Your library, history, and offline downloads are kept.",
       "clearConfirm": "Clear"
+    },
+    "downloads": {
+      "empty": "No offline download tasks",
+      "pause": "Pause",
+      "status": {
+        "queued": "Queued",
+        "downloading": "Downloading",
+        "completed": "Completed",
+        "paused": "Paused",
+        "failed": "Failed"
+      }
+    },
+    "backup": {
+      "description": "Export your library, reading history, and typography settings to JSON, or restore from a backup.",
+      "exportAction": "Export backup…",
+      "importFileAction": "Import file…",
+      "importTextAction": "Paste JSON…",
+      "exportedFile": "Backup saved to %{path}",
+      "exportedClipboard": "Copied %{length} bytes of backup JSON to clipboard.",
+      "importedSummary": "Restored %{library} library entries, %{history} history entries, and %{settings} settings.",
+      "importDialogTitle": "Import JSON backup",
+      "importDialogDescription": "Paste previously exported zaobi backup JSON to merge by latest timestamp.",
+      "importPlaceholder": "Paste backup JSON here…",
+      "importConfirm": "Restore"
     },
     "developer": {
       "gallerySubtitle": "Inspect all design system controls and states",

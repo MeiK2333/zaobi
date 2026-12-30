@@ -57,6 +57,11 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await app.press("id:nav-settings");
     expect(app.texts()).toContain("网络连接");
+    expect(app.texts()).toContain("离线下载");
+    expect(app.texts()).toContain("数据备份与恢复");
+    await app.press("id:settings-backup-import-text");
+    expect(app.texts()).toContain("导入 JSON 备份");
+    await app.press("取消");
     await app.press("id:open-gallery");
     expect(app.texts()).toContain("凿壁设计系统评审页");
     await app.press("id:gallery-close");

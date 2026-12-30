@@ -205,14 +205,17 @@ pub struct Db;
 
 #[module]
 impl Db {
+    /// Insert or update a serialized `MediaItem` record.
     pub async fn upsert_media(item_json: String) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { database()?.upsert_media(&item_json) }).await
     }
 
+    /// Look up a cached `MediaItem` JSON string by global ID.
     pub async fn get_media(id: String) -> std::result::Result<Option<String>, JsError> {
         run_on_tokio(async move { database()?.get_media(&id) }).await
     }
 
+    /// Add or restore a work in the user's library.
     pub async fn add_to_library(
         media_id: String,
         category: Option<String>,
@@ -220,22 +223,27 @@ impl Db {
         run_on_tokio(async move { database()?.add_to_library(&media_id, category.as_deref()) }).await
     }
 
+    /// Soft-delete a work from the user's library.
     pub async fn remove_from_library(media_id: String) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { database()?.remove_from_library(&media_id) }).await
     }
 
+    /// Return whether a work is currently active in the user's library.
     pub async fn is_in_library(media_id: String) -> std::result::Result<bool, JsError> {
         run_on_tokio(async move { database()?.is_in_library(&media_id) }).await
     }
 
+    /// List active library entries, optionally filtered by media kind.
     pub async fn list_library(kind: Option<String>) -> std::result::Result<Vec<LibraryRow>, JsError> {
         run_on_tokio(async move { database()?.list_library(kind.as_deref()) }).await
     }
 
+    /// Insert or update the latest reading position for a work.
     pub async fn save_history(req: HistoryWriteRequest) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { database()?.save_history(req) }).await
     }
 
+    /// List recent reading history entries, optionally filtered by media kind.
     pub async fn list_history(
         kind: Option<String>,
         limit: Option<u32>,
@@ -243,26 +251,32 @@ impl Db {
         run_on_tokio(async move { database()?.list_history(kind.as_deref(), limit) }).await
     }
 
+    /// Remove a single reading history entry by media ID.
     pub async fn remove_history(media_id: String) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { database()?.remove_history(&media_id) }).await
     }
 
+    /// Clear all reading history entries.
     pub async fn clear_history() -> std::result::Result<(), JsError> {
         run_on_tokio(async move { database()?.clear_history() }).await
     }
 
+    /// Read a JSON-encoded setting value by key.
     pub async fn get_setting(key: String) -> std::result::Result<Option<String>, JsError> {
         run_on_tokio(async move { database()?.get_setting(&key) }).await
     }
 
+    /// Persist a JSON-encoded setting value by key.
     pub async fn set_setting(key: String, value_json: String) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { database()?.set_setting(&key, &value_json) }).await
     }
 
+    /// Export media metadata, library, history, and settings as a versioned JSON backup.
     pub async fn export_backup_json() -> std::result::Result<String, JsError> {
         run_on_tokio(async move { database()?.export_backup_json() }).await
     }
 
+    /// Validate and merge a versioned JSON backup into SQLite.
     pub async fn import_backup_json(
         backup_json: String,
     ) -> std::result::Result<BackupImportResult, JsError> {
@@ -276,6 +290,7 @@ pub struct Downloads;
 
 #[module]
 impl Downloads {
+    /// Persist and start a background offline download task.
     pub async fn enqueue(
         req: DownloadEnqueueRequest,
     ) -> std::result::Result<DownloadTaskRow, JsError> {
@@ -287,14 +302,17 @@ impl Downloads {
         .await
     }
 
+    /// Pause an active or queued download task.
     pub async fn pause(id: String) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { download_manager().pause(database()?, &id) }).await
     }
 
+    /// Cancel and remove a download task along with its local files.
     pub async fn remove(id: String) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { download_manager().remove(database()?, &id).await }).await
     }
 
+    /// List all persisted download tasks ordered by most recently updated.
     pub async fn list() -> std::result::Result<Vec<DownloadTaskRow>, JsError> {
         run_on_tokio(async move { database()?.list_download_tasks() }).await
     }
