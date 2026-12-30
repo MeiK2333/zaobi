@@ -1,11 +1,13 @@
 import type { MediaKind } from "../core/types";
 import { createDanbooruSource } from "./illustration/danbooru";
 import { createMangaDexSource } from "./manga/mangadex";
+import { createGutendexSource } from "./novel/gutendex";
 import type { SourceAdapter } from "./types";
 
 const BUILTIN_SOURCES: SourceAdapter[] = [
   createMangaDexSource(),
   createDanbooruSource(),
+  createGutendexSource(),
 ];
 
 export function registerSource(adapter: SourceAdapter): void {

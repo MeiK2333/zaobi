@@ -93,6 +93,20 @@
       "switchOriginal": "Original",
       "originalActive": "Original active",
       "saveOriginal": "Save original"
+    },
+    "novel": {
+      "typography": "Typography",
+      "typographyTitle": "Reading typography",
+      "typographyDescription": "Adjust font size, line height, paragraph spacing, and theme.",
+      "fontSize": "Font size",
+      "lineHeight": "Line height",
+      "paragraphGap": "Paragraph gap",
+      "theme": "Reading theme",
+      "themePaper": "Paper",
+      "themeSepia": "Sepia",
+      "themeNight": "Night",
+      "prevChapter": "Previous chapter",
+      "nextChapter": "Next chapter"
     }
   },
   "library": {

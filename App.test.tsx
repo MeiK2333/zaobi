@@ -2,6 +2,7 @@ import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
 import { createDanbooruSource } from "./src/sources/illustration/danbooru";
 import { createMangaDexSource } from "./src/sources/manga/mangadex";
+import { createGutendexSource } from "./src/sources/novel/gutendex";
 import type { HttpTransport } from "./src/sources/types";
 
 const ZH_STAGES = [
@@ -437,7 +438,68 @@ test("MangaReader and IllustrationViewer support mode switching and navigation",
   await app.press("id:illustration-toggle-original");
   expect(app.texts()).toContain("原图模式");
 
+  // Switch fixture to NovelReader via Back button
+  await app.press("id:illustration-viewer-back");
+  expect(app.texts()).toContain("Demo Novel");
+  expect(app.texts()).toContain("It is a truth universally acknowledged.");
+  expect(app.texts()).toContain("Frontispiece");
+
+  await app.press("id:novel-open-settings");
+  expect(app.texts()).toContain("阅读排版设置");
+  await app.press("id:novel-font-inc");
+  expect(app.texts()).toContain("20pt");
+  await app.press("id:novel-theme-sepia");
+
   // Clean up test history persisted by readers
   await Db.removeHistory("mangadex:demo-1");
   await Db.removeHistory("danbooru:99");
+  await Db.removeHistory("gutendex:1342");
+});
+
+test("Gutendex novel source adapter parses books and chapter text", async () => {
+  const mockTransport: HttpTransport = {
+    async fetch(req) {
+      if (req.url.includes("gutendex.com/books?")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: JSON.stringify({
+            count: 1,
+            next: null,
+            results: [
+              {
+                id: 1342,
+                title: "Pride and Prejudice",
+                authors: [{ name: "Austen, Jane" }],
+                subjects: ["England -- Fiction"],
+                formats: {
+                  "image/jpeg": "https://gutenberg.org/cache/epub/1342/pg1342.cover.medium.jpg",
+                  "text/plain; charset=utf-8": "https://gutenberg.org/ebooks/1342.txt.utf-8",
+                },
+              },
+            ],
+          }),
+        };
+      }
+      if (req.url.includes("1342.txt.utf-8")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: "Paragraph one.\n\nParagraph two.",
+        };
+      }
+      throw new Error(`unexpected URL: ${req.url}`);
+    },
+  };
+
+  const gutendex = createGutendexSource(mockTransport);
+  const page = await gutendex.discover("novel", "popular");
+  expect(page.items.length).toBe(1);
+  expect(page.items[0].id).toBe("gutendex:1342");
+  expect(page.items[0].kind).toBe("novel");
+  const blocks = await gutendex.getNovelContent!("https://gutenberg.org/ebooks/1342.txt.utf-8");
+  expect(blocks.length).toBe(2);
+  expect(blocks[0]).toEqual({ type: "text", text: "Paragraph one." });
 });

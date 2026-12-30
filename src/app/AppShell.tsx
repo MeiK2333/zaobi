@@ -12,6 +12,7 @@ import { SettingsPage } from "../pages/SettingsPage";
 import { SpikePage } from "../pages/SpikePage";
 import { IllustrationViewer } from "../readers/illustration/IllustrationViewer";
 import { MangaReader } from "../readers/manga/MangaReader";
+import { NovelReader } from "../readers/novel/NovelReader";
 import { Badge, Gallery, type IconName, ListItem, Separator, Tab, Tabs } from "../ui";
 
 export interface AppShellProps {
@@ -27,6 +28,7 @@ type OverlayRoute =
   | { kind: "detail"; item: MediaItem }
   | { kind: "authorTag"; sourceId: string; mode: "author" | "tag"; target: NamedRef }
   | { kind: "mangaReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number; initialPage?: number }
+  | { kind: "novelReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number }
   | { kind: "illustrationViewer"; item: MediaItem; images: ImageAsset[]; initialIndex: number };
 
 interface NavItemConfig {
@@ -121,6 +123,9 @@ export function AppShell(props: AppShellProps) {
             onOpenIllustrationViewer={(item, images, initialIndex) =>
               pushRoute({ kind: "illustrationViewer", item, images, initialIndex })
             }
+            onOpenNovelReader={(item, chapters, chapterIndex) =>
+              pushRoute({ kind: "novelReader", item, chapters, chapterIndex })
+            }
             onOpenAuthor={(sourceId, target) =>
               pushRoute({ kind: "authorTag", sourceId, mode: "author", target })
             }
@@ -146,6 +151,15 @@ export function AppShell(props: AppShellProps) {
             chapters={route.chapters}
             initialChapterIndex={route.chapterIndex}
             initialPage={route.initialPage}
+            onClose={popRoute}
+          />
+        );
+      case "novelReader":
+        return (
+          <NovelReader
+            item={route.item}
+            chapters={route.chapters}
+            initialChapterIndex={route.chapterIndex}
             onClose={popRoute}
           />
         );
@@ -190,7 +204,7 @@ export function AppShell(props: AppShellProps) {
 
   const isFullscreenReader = () => {
     const kind = currentRoute().kind;
-    return kind === "mangaReader" || kind === "illustrationViewer";
+    return kind === "mangaReader" || kind === "illustrationViewer" || kind === "novelReader";
   };
 
   return (

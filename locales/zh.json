@@ -93,6 +93,20 @@
       "switchOriginal": "查看原图",
       "originalActive": "原图模式",
       "saveOriginal": "保存原图"
+    },
+    "novel": {
+      "typography": "排版",
+      "typographyTitle": "阅读排版设置",
+      "typographyDescription": "调整字号、行距、段间距与背景主题，自动保存至本地。",
+      "fontSize": "字号",
+      "lineHeight": "行距",
+      "paragraphGap": "段间距",
+      "theme": "阅读主题",
+      "themePaper": "纸白",
+      "themeSepia": "护眼",
+      "themeNight": "夜间",
+      "prevChapter": "上一章",
+      "nextChapter": "下一章"
     }
   },
   "library": {

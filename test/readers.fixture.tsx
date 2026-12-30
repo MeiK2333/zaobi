@@ -1,7 +1,8 @@
 import { mount, signal, View } from "nsh";
 import { IllustrationViewer } from "../src/readers/illustration/IllustrationViewer";
 import { MangaReader } from "../src/readers/manga/MangaReader";
-import type { Chapter, ImageAsset, MediaItem } from "../src/core/types";
+import { NovelReader } from "../src/readers/novel/NovelReader";
+import type { Chapter, ImageAsset, MediaItem, NovelBlock } from "../src/core/types";
 
 const SAMPLE_MANGA: MediaItem = {
   id: "mangadex:demo-1",
@@ -50,10 +51,36 @@ const SAMPLE_IMAGES: ImageAsset[] = [
   { url: "asset:/icon.png", originalUrl: "asset:/icon.png" },
 ];
 
+const SAMPLE_NOVEL: MediaItem = {
+  id: "gutendex:1342",
+  sourceId: "gutendex",
+  externalId: "1342",
+  kind: "novel",
+  title: "Demo Novel",
+  coverUrl: "asset:/icon.png",
+  authors: [{ id: "austen", name: "Jane Austen" }],
+  tags: [],
+  updatedAt: 1700000000000,
+};
+
+const SAMPLE_NOVEL_CHAPTERS: Chapter[] = [
+  {
+    id: "gutendex:1342:ch1",
+    mediaId: "gutendex:1342",
+    externalId: "https://example.test/ch1.txt",
+    index: 0,
+    title: "Chapter I",
+  },
+];
+
+const SAMPLE_NOVEL_BLOCKS: NovelBlock[] = [
+  { type: "text", text: "It is a truth universally acknowledged." },
+  { type: "image", url: "asset:/icon.png", caption: "Frontispiece" },
+  { type: "text", text: "Second paragraph of the novel." },
+];
+
 function ReadersFixture() {
-  const mode = signal<"manga" | "illustration">(
-    (globalThis as unknown as { __READER_MODE__?: "manga" | "illustration" }).__READER_MODE__ ?? "manga",
-  );
+  const mode = signal<"manga" | "illustration" | "novel">("manga");
   return (
     <View class="flex-1 w-full bg-background">
       {mode() === "manga" ? (
@@ -64,11 +91,19 @@ function ReadersFixture() {
           preloadedPages={SAMPLE_PAGES}
           onClose={() => mode.set("illustration")}
         />
-      ) : (
+      ) : mode() === "illustration" ? (
         <IllustrationViewer
           item={SAMPLE_ILLUST}
           images={SAMPLE_IMAGES}
           initialIndex={0}
+          onClose={() => mode.set("novel")}
+        />
+      ) : (
+        <NovelReader
+          item={SAMPLE_NOVEL}
+          chapters={SAMPLE_NOVEL_CHAPTERS}
+          initialChapterIndex={0}
+          preloadedBlocks={SAMPLE_NOVEL_BLOCKS}
           onClose={() => mode.set("manga")}
         />
       )}
