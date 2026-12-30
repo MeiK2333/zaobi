@@ -9,8 +9,8 @@ import {
 } from "../types";
 import { decryptCopyMangaPayload } from "./aes128cbc";
 
-const SITE_BASE = "https://www.mangacopy.com";
-const API_BASE = "https://api.mangacopy.com/api/v3";
+const SITE_BASE = "https://www.copy5000.com";
+const API_BASE = "https://api.copy5000.com/api/v3";
 const PAGE_LIMIT = 24;
 
 const COPY_API_HEADERS: Record<string, string> = {

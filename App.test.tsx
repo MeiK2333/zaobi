@@ -351,7 +351,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("MangaCopy and Pixiv source adapters parse responses via injected transport", async () => {
   const mockTransport: HttpTransport = {
     async fetch(req) {
-      if (req.url.includes("api.mangacopy.com/api/v3/comics?")) {
+      if (req.url.includes("api.copy5000.com/api/v3/comics?")) {
         return {
           status: 200,
           url: req.url,
@@ -376,7 +376,7 @@ test("MangaCopy and Pixiv source adapters parse responses via injected transport
           }),
         };
       }
-      if (req.url.includes("www.mangacopy.com/comic/ceshi-manhua/chapter/ch-uuid")) {
+      if (req.url.includes("www.copy5000.com/comic/ceshi-manhua/chapter/ch-uuid")) {
         // Real AES-128-CBC ciphertext for `[{"url":"https://cdn.mangacopy.com/p1.c800x.webp"}]`
         // encrypted with key "0p0zzpvv.nmn.oop" and IV "0123456789abcdef".
         return {
@@ -463,7 +463,7 @@ test("MangaCopy and Pixiv source adapters parse responses via injected transport
   expect(mangaPage.items.length).toBe(1);
   expect(mangaPage.items[0].id).toBe("mangacopy:ceshi-manhua");
   expect(mangaPage.items[0].title).toBe("测试拷贝漫画");
-  expect(mangaPage.items[0].coverReferer).toBe("https://www.mangacopy.com/");
+  expect(mangaPage.items[0].coverReferer).toBe("https://www.copy5000.com/");
   const pages = await mangaCopy.getMangaPages!("ceshi-manhua/ch-uuid");
   expect(pages.length).toBe(1);
   expect(pages[0].url).toBe("https://cdn.mangacopy.com/p1.c800x.webp");
