@@ -1,6 +1,6 @@
 import { computed, signal, Text, View } from "nsh";
 import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
-import { StartupStatus } from "../ui/StartupStatus";
+import { Badge, Button, Gallery, StartupStatus } from "../ui";
 
 export const STARTUP_STAGES = [
   "正在初始化…",
@@ -108,23 +108,36 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
 
 function MainPlaceholder(props: { status: EchStatus }) {
   const count = signal(0);
+  const showGallery = signal(false);
+  const isEch = () => props.status.mode === "ech";
   const modeLabel = () =>
-    props.status.mode === "ech"
+    isEch()
       ? `DoH + ECH 已就绪（${props.status.cfCidrCount} 个 CF 网段）`
       : "直连模式（已跳过 ECH）";
 
-  return (
+  return showGallery() ? (
+    <Gallery onClose={() => showGallery.set(false)} />
+  ) : (
     <View class="items-center gap-4">
-      <Text testID="network-mode" class="text-sm text-muted-foreground">
-        {modeLabel()}
-      </Text>
-      <Text class="text-3xl font-semibold text-foreground">{count()}</Text>
-      <View
-        onPress={() => count.update((c) => c + 1)}
-        role="button"
-        class="rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
-      >
-        <Text class="text-lg text-primary-foreground">Tap</Text>
+      <Badge
+        testID="network-mode"
+        label={modeLabel()}
+        tone={isEch() ? "success" : "warning"}
+        icon={isEch() ? "shield-check" : "wifi-off"}
+      />
+      <Text class="text-3xl font-semibold text-foreground tabular-nums">{count()}</Text>
+      <View class="flex-row items-center gap-3">
+        <Button variant="primary" size="lg" onPress={() => count.update((c) => c + 1)}>
+          Tap
+        </Button>
+        <Button
+          testID="open-gallery"
+          variant="outline"
+          size="lg"
+          onPress={() => showGallery.set(true)}
+        >
+          UI 组件库
+        </Button>
       </View>
     </View>
   );

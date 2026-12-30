@@ -1,4 +1,6 @@
 import { Canvas, createAnimatedValue, effect, Text, token, View } from "nsh";
+import { Button } from "./Button";
+import { MOTION, motionDuration } from "./motion";
 
 export interface StartupStatusProps {
   label: string;
@@ -17,7 +19,7 @@ export function StartupStatus(props: StartupStatusProps) {
   const percent = () => Math.round(progress() * 100);
 
   effect(() => {
-    void end.timing(start + turn * progress(), { duration: 280 });
+    void end.timing(start + turn * progress(), { duration: motionDuration(MOTION.progress) });
   });
 
   return (
@@ -45,10 +47,12 @@ export function StartupStatus(props: StartupStatusProps) {
             ctx.stroke();
           }}
         />
-        <Text class="text-lg font-semibold text-foreground">{`${percent()}%`}</Text>
+        <Text class="text-lg font-semibold text-foreground tabular-nums">{`${percent()}%`}</Text>
       </View>
       <View class="items-center">
-        <Text accessibilityLiveRegion="polite" class="text-base text-foreground">{props.label}</Text>
+        <Text accessibilityLiveRegion="polite" class="text-base text-foreground">
+          {props.label}
+        </Text>
       </View>
       {props.error ? (
         <View class="gap-3 pt-1">
@@ -60,22 +64,17 @@ export function StartupStatus(props: StartupStatusProps) {
             {props.error}
           </Text>
           <View class="flex-row justify-center gap-3">
-            <View
+            <Button
               testID="startup-retry"
+              variant="primary"
+              leadingIcon="refresh-cw"
               onPress={props.onRetry}
-              role="button"
-              class="rounded-(--radius) bg-primary px-4 py-2 active:bg-primary/90"
             >
-              <Text class="text-sm font-medium text-primary-foreground">重试</Text>
-            </View>
-            <View
-              testID="startup-skip"
-              onPress={props.onSkip}
-              role="button"
-              class="rounded-(--radius) bg-secondary px-4 py-2 active:bg-secondary/90"
-            >
-              <Text class="text-sm font-medium text-secondary-foreground">跳过</Text>
-            </View>
+              重试
+            </Button>
+            <Button testID="startup-skip" variant="secondary" onPress={props.onSkip}>
+              跳过
+            </Button>
           </View>
         </View>
       ) : null}

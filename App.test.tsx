@@ -78,6 +78,23 @@ test("fast backend stages still respect minimum display time per step", async ()
   expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
 });
 
+for (const colorScheme of ["light", "dark"] as const) {
+  test(`UI gallery renders core controls and interactions (${colorScheme})`, async () => {
+    const app = await open("./test/gallery.fixture.tsx", { colorScheme });
+    expect(app.texts()).toContain("UI 组件库");
+    expect(app.texts()).toContain("主操作");
+    expect(app.texts()).toContain("自动预加载下一话");
+
+    await app.press("id:gallery-checkbox");
+    await app.press("id:gallery-switch");
+    await app.press("id:gallery-tab-library");
+
+    await app.press("id:gallery-open-dialog");
+    expect(app.texts()).toContain("清除图片缓存？");
+    await app.press("id:gallery-dialog-confirm");
+  });
+}
+
 test("native Ech bridge switches to direct mode and reports status", async () => {
   await Ech.useDirect();
   const status = await Ech.getStatus();

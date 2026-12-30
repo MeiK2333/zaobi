@@ -1,0 +1,133 @@
+import { type JSX, platform, Text } from "nsh";
+import {
+  Tab as BaseTab,
+  Tabs as BaseTabs,
+  Toggle as BaseToggle,
+  ToggleGroup as BaseToggleGroup,
+} from "nsh/base";
+
+export type TabsVariant = "underline" | "pill";
+
+export interface TabsProps {
+  variant?: TabsVariant;
+  accessibilityLabel?: string;
+  testID?: string;
+  class?: string;
+  children?: JSX.Element;
+}
+
+export function Tabs(props: TabsProps) {
+  const variant = () => props.variant ?? "pill";
+
+  return (
+    <BaseTabs
+      testID={props.testID}
+      orientation="horizontal"
+      accessibilityLabel={props.accessibilityLabel}
+      class={[
+        "flex-row items-center",
+        variant() === "pill" ? "bg-muted p-1 rounded-(--radius) gap-1" : "border-b border-border gap-4",
+        props.class ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+      indicatorClass={
+        variant() === "pill"
+          ? "inset-y-1 bg-card rounded-md shadow-xs"
+          : "bottom-0 h-[2px] bg-primary rounded-full"
+      }
+    >
+      {props.children}
+    </BaseTabs>
+  );
+}
+
+export interface TabProps {
+  selected?: boolean;
+  disabled?: boolean;
+  label: string;
+  testID?: string;
+  class?: string;
+  onPress?: () => void;
+}
+
+export function Tab(props: TabProps) {
+  const padding = platform.desktop ? "px-3 py-1.5 text-sm" : "px-3.5 py-2.5 text-base";
+
+  return (
+    <BaseTab
+      testID={props.testID}
+      selected={props.selected}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      class={[
+        "group items-center justify-center rounded-md disabled:opacity-50",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        padding,
+        props.class ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <Text class="font-medium text-muted-foreground group-selected:text-foreground">
+        {props.label}
+      </Text>
+    </BaseTab>
+  );
+}
+
+export interface ToggleGroupProps {
+  accessibilityLabel?: string;
+  disabled?: boolean;
+  testID?: string;
+  class?: string;
+  children?: JSX.Element;
+}
+
+export function ToggleGroup(props: ToggleGroupProps) {
+  return (
+    <BaseToggleGroup
+      testID={props.testID}
+      disabled={props.disabled}
+      accessibilityLabel={props.accessibilityLabel}
+      class={`flex-row items-center gap-1 bg-muted p-1 rounded-(--radius) ${props.class ?? ""}`}
+    >
+      {props.children}
+    </BaseToggleGroup>
+  );
+}
+
+export interface ToggleProps {
+  pressed?: boolean;
+  disabled?: boolean;
+  label: string;
+  testID?: string;
+  class?: string;
+  onChange?: (event: { pressed: boolean }) => void;
+}
+
+export function Toggle(props: ToggleProps) {
+  const padding = platform.desktop ? "px-2.5 py-1 text-xs" : "px-3.5 py-2 text-sm";
+
+  return (
+    <BaseToggle
+      testID={props.testID}
+      pressed={props.pressed}
+      disabled={props.disabled}
+      onChange={props.onChange}
+      class={[
+        "group items-center justify-center rounded-md transition-colors duration-150 motion-reduce:transition-none",
+        "aria-pressed:bg-card aria-pressed:shadow-xs disabled:opacity-50",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        padding,
+        props.class ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      <Text class="font-medium text-muted-foreground group-aria-pressed:text-foreground">
+        {props.label}
+      </Text>
+    </BaseToggle>
+  );
+}

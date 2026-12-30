@@ -3,6 +3,63 @@
   "id": "com.example.zaobi",
   "version": "1.0.0",
   "build": 1,
+  "theme": {
+    "cssVars": {
+      "theme": {
+        "radius": 10
+      },
+      "light": {
+        "background": "#faf9f6",
+        "foreground": "#18181b",
+        "card": "#ffffff",
+        "card-foreground": "#18181b",
+        "popover": "#ffffff",
+        "popover-foreground": "#18181b",
+        "primary": "#3b5bdb",
+        "primary-foreground": "#ffffff",
+        "secondary": "#f1efe9",
+        "secondary-foreground": "#27272a",
+        "muted": "#f4f2ec",
+        "muted-foreground": "#64666e",
+        "accent": "#eceef8",
+        "accent-foreground": "#2b44b5",
+        "destructive": "#d9383a",
+        "destructive-foreground": "#ffffff",
+        "success": "#1b8a5a",
+        "success-foreground": "#ffffff",
+        "warning": "#c77700",
+        "warning-foreground": "#ffffff",
+        "border": "#e4e2da",
+        "input": "#d6d3c9",
+        "ring": "#3b5bdb"
+      },
+      "dark": {
+        "background": "#121316",
+        "foreground": "#f4f4f5",
+        "card": "#1a1c20",
+        "card-foreground": "#f4f4f5",
+        "popover": "#202328",
+        "popover-foreground": "#f4f4f5",
+        "primary": "#6c8cff",
+        "primary-foreground": "#0f1320",
+        "secondary": "#252830",
+        "secondary-foreground": "#e4e4e7",
+        "muted": "#1f2229",
+        "muted-foreground": "#9da2ae",
+        "accent": "#242c44",
+        "accent-foreground": "#c5d2ff",
+        "destructive": "#f05252",
+        "destructive-foreground": "#ffffff",
+        "success": "#34b37c",
+        "success-foreground": "#0d1f17",
+        "warning": "#f0a020",
+        "warning-foreground": "#1f1505",
+        "border": "#2b2f38",
+        "input": "#353a46",
+        "ring": "#6c8cff"
+      }
+    }
+  },
   "dependencies": {
     "zaobi-native": {
       "path": "ext/zaobi-native"

@@ -1,0 +1,293 @@
+import {
+  Animated,
+  Canvas,
+  cleanup,
+  createAnimatedValue,
+  effect,
+  type JSX,
+  platform,
+  reduceMotion,
+  Text,
+  token,
+  View,
+} from "nsh";
+import { Button as BaseButton } from "nsh/base";
+import { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
+import { MOTION } from "./motion";
+
+export type SurfaceVariant = "flat" | "card" | "muted";
+
+export interface SurfaceProps {
+  variant?: SurfaceVariant;
+  class?: string;
+  children?: JSX.Element;
+}
+
+export function Surface(props: SurfaceProps) {
+  const variant = () => props.variant ?? "card";
+  const variantClass = () => {
+    switch (variant()) {
+      case "flat":
+        return "bg-background";
+      case "muted":
+        return "bg-muted rounded-xl p-4";
+      default:
+        return "bg-card border border-border rounded-xl p-4";
+    }
+  };
+
+  return <View class={`${variantClass()} ${props.class ?? ""}`}>{props.children}</View>;
+}
+
+export type BadgeTone = "neutral" | "primary" | "success" | "warning" | "destructive";
+
+export interface BadgeProps {
+  label: string;
+  tone?: BadgeTone;
+  icon?: IconName;
+  testID?: string;
+  class?: string;
+}
+
+const BADGE_BG: Record<BadgeTone, string> = {
+  neutral: "bg-secondary",
+  primary: "bg-accent",
+  success: "bg-success/15",
+  warning: "bg-warning/15",
+  destructive: "bg-destructive/15",
+};
+
+const BADGE_TEXT: Record<BadgeTone, string> = {
+  neutral: "text-secondary-foreground",
+  primary: "text-accent-foreground",
+  success: "text-success",
+  warning: "text-warning",
+  destructive: "text-destructive",
+};
+
+const BADGE_ICON: Record<BadgeTone, IconTone> = {
+  neutral: "secondary-foreground",
+  primary: "accent-foreground",
+  success: "success",
+  warning: "warning",
+  destructive: "destructive",
+};
+
+export function Badge(props: BadgeProps) {
+  const tone = () => props.tone ?? "neutral";
+  return (
+    <View
+      testID={props.testID}
+      class={`flex-row items-center gap-1.5 px-2.5 py-1 rounded-full self-start ${BADGE_BG[tone()]} ${props.class ?? ""}`}
+    >
+      {props.icon ? <Icon name={props.icon} size="xs" tone={BADGE_ICON[tone()]} /> : null}
+      <Text class={`text-xs font-medium ${BADGE_TEXT[tone()]}`}>{props.label}</Text>
+    </View>
+  );
+}
+
+export interface SeparatorProps {
+  orientation?: "horizontal" | "vertical";
+  class?: string;
+}
+
+export function Separator(props: SeparatorProps) {
+  const orientation = () => props.orientation ?? "horizontal";
+  return (
+    <View
+      accessibilityElementsHidden
+      class={
+        orientation() === "vertical"
+          ? `w-px self-stretch bg-border ${props.class ?? ""}`
+          : `h-px w-full bg-border ${props.class ?? ""}`
+      }
+    />
+  );
+}
+
+export interface ListItemProps {
+  title: string;
+  subtitle?: string;
+  leadingIcon?: IconName;
+  trailingText?: string;
+  trailing?: JSX.Element;
+  selected?: boolean;
+  disabled?: boolean;
+  testID?: string;
+  class?: string;
+  onPress?: () => void;
+}
+
+export function ListItem(props: ListItemProps) {
+  const rowPadding = platform.desktop ? "min-h-9 px-3 py-2" : "min-h-12 px-4 py-3";
+  const content = (
+    <View class="flex-1 flex-row items-center gap-3">
+      {props.leadingIcon ? (
+        <View class="size-5 items-center justify-center">
+          <Icon name={props.leadingIcon} size="sm" tone={props.selected ? "primary" : "muted"} />
+        </View>
+      ) : null}
+      <View class="flex-1 gap-0.5">
+        <Text class="text-sm font-medium text-foreground">{props.title}</Text>
+        {props.subtitle ? (
+          <Text class="text-xs text-muted-foreground">{props.subtitle}</Text>
+        ) : null}
+      </View>
+      {props.trailingText ? (
+        <Text class="text-xs text-muted-foreground tabular-nums">{props.trailingText}</Text>
+      ) : null}
+      {props.trailing}
+    </View>
+  );
+
+  if (props.onPress) {
+    return (
+      <BaseButton
+        testID={props.testID}
+        selected={props.selected}
+        disabled={props.disabled}
+        onPress={props.onPress}
+        class={[
+          "flex-row items-center rounded-lg transition-colors duration-150 motion-reduce:transition-none",
+          "hover:bg-accent/60 active:bg-accent selected:bg-accent disabled:opacity-50",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          rowPadding,
+          props.class ?? "",
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      >
+        {content}
+      </BaseButton>
+    );
+  }
+
+  return (
+    <View
+      testID={props.testID}
+      class={`flex-row items-center rounded-lg ${rowPadding} ${props.class ?? ""}`}
+    >
+      {content}
+    </View>
+  );
+}
+
+export interface EmptyProps {
+  icon?: IconName;
+  title: string;
+  description?: string;
+  action?: JSX.Element;
+  class?: string;
+}
+
+export function Empty(props: EmptyProps) {
+  return (
+    <View class={`items-center justify-center py-8 px-6 gap-2.5 ${props.class ?? ""}`}>
+      {props.icon ? (
+        <View class="size-11 rounded-full bg-muted items-center justify-center">
+          <Icon name={props.icon} size="md" tone="muted" />
+        </View>
+      ) : null}
+      <Text class="text-base font-medium text-foreground text-center">{props.title}</Text>
+      {props.description ? (
+        <Text class="text-sm text-muted-foreground text-center max-w-xs">{props.description}</Text>
+      ) : null}
+      {props.action ? <View class="pt-1">{props.action}</View> : null}
+    </View>
+  );
+}
+
+export interface SkeletonProps {
+  class?: string;
+}
+
+export function Skeleton(props: SkeletonProps) {
+  return (
+    <View
+      accessibilityElementsHidden
+      class={`bg-muted rounded-md ${props.class ?? "h-4 w-full"}`}
+    />
+  );
+}
+
+export interface SpinnerProps {
+  size?: IconSize;
+  tone?: IconTone;
+  accessibilityLabel?: string;
+  class?: string;
+}
+
+const SPINNER_PX: Record<IconSize, number> = {
+  xs: 14,
+  sm: 16,
+  md: 20,
+  lg: 24,
+};
+
+function resolveSpinnerColor(tone: IconTone): string {
+  switch (tone) {
+    case "primary":
+      return token("primary");
+    case "primary-foreground":
+      return token("primary-foreground");
+    case "secondary-foreground":
+      return token("secondary-foreground");
+    case "destructive":
+      return token("destructive");
+    case "destructive-foreground":
+      return token("destructive-foreground");
+    case "muted":
+      return token("muted-foreground");
+    default:
+      return token("foreground");
+  }
+}
+
+export function Spinner(props: SpinnerProps) {
+  const px = () => SPINNER_PX[props.size ?? "sm"];
+  const angle = createAnimatedValue(0);
+  const endAngle = Animated.add(angle, Math.PI * 1.4);
+
+  effect(() => {
+    if (reduceMotion()) {
+      angle.set(0);
+      return;
+    }
+    const anim = Animated.loop(
+      Animated.timing(angle, {
+        toValue: Math.PI * 2,
+        duration: MOTION.spinnerPeriod,
+        easing: "linear",
+      }),
+    );
+    anim.start();
+    cleanup(() => {
+      anim.stop();
+    });
+  });
+
+  return (
+    <Canvas
+      class={props.class}
+      style={{ width: px(), height: px(), flexShrink: 0 }}
+      role="progressbar"
+      accessibilityLabel={props.accessibilityLabel ?? "加载中"}
+      draw={(ctx, { width, height }) => {
+        const cx = width / 2;
+        const cy = height / 2;
+        const radius = Math.min(cx, cy) - 1.5;
+        ctx.lineWidth = 2;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = resolveSpinnerColor(props.tone ?? "primary");
+        ctx.globalAlpha = 0.2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, angle, endAngle);
+        ctx.stroke();
+      }}
+    />
+  );
+}
