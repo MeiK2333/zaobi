@@ -40,7 +40,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await app.clock!.runFor(600);
     }
 
-    expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
+    expect(app.texts()).toContain("链路已加密");
     expect(app.texts()).toContain("发现");
     expect(app.texts()).toContain("书架");
     expect(app.texts()).toContain("历史");
@@ -84,7 +84,7 @@ test("4-stage ECH startup renders in English for en-US locale", async () => {
     await app.clock!.runFor(600);
   }
 
-  expect(app.texts()).toContain("DoH + ECH ready (22 CF ranges)");
+  expect(app.texts()).toContain("Encrypted connection");
   expect(app.texts()).toContain("Discover");
 });
 
@@ -104,7 +104,7 @@ test("startup failure shows error and recovers on retry", async () => {
 
   await app.press("id:startup-retry");
   await app.clock!.runFor(2400);
-  expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
+  expect(app.texts()).toContain("链路已加密");
 });
 
 test("startup failure allows skipping to direct mode", async () => {
@@ -121,7 +121,7 @@ test("startup failure allows skipping to direct mode", async () => {
 
   await app.press("id:startup-skip");
   await app.clock!.runFor(50);
-  expect(app.texts()).toContain("直连模式（已跳过 ECH）");
+  expect(app.texts()).toContain("直连，未加密");
 });
 
 test("fast backend stages still respect minimum display time per step", async () => {
@@ -139,7 +139,7 @@ test("fast backend stages still respect minimum display time per step", async ()
     await app.clock!.runFor(320);
   }
 
-  expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
+  expect(app.texts()).toContain("链路已加密");
 });
 
 test("narrow viewport renders compact bottom navigation shell", async () => {
@@ -365,23 +365,14 @@ test("MangaCopy and Danbooru source adapters parse responses via injected transp
           }),
         };
       }
-      if (req.url.includes("api.mangacopy.com/api/v3/comic/ceshi-manhua/chapter2/ch-uuid")) {
+      if (req.url.includes("www.mangacopy.com/comic/ceshi-manhua/chapter/ch-uuid")) {
+        // Real AES-128-CBC ciphertext for `[{"url":"https://cdn.mangacopy.com/p1.c800x.webp"}]`
+        // encrypted with key "0p0zzpvv.nmn.oop" and IV "0123456789abcdef".
         return {
           status: 200,
           url: req.url,
           headers: {},
-          bodyText: JSON.stringify({
-            code: 200,
-            results: {
-              chapter: {
-                contents: [
-                  { url: "https://cdn.mangacopy.com/p2.c800x.webp" },
-                  { url: "https://cdn.mangacopy.com/p1.c800x.webp" },
-                ],
-                words: [1, 0],
-              },
-            },
-          }),
+          bodyText: `<script>var cct = '0p0zzpvv.nmn.oop'; var contentKey = '0123456789abcdef1c3fb04fd364e5d6c9396e20f87fb6cc5112389333a0fd5b1bae8543dd657e5af53b25a1f04488f7cceebd237243f05cc162e846f8e13d26a3d436d495c3327e';</script>`,
         };
       }
       if (req.url.includes("danbooru.donmai.us/posts.json")) {
@@ -415,10 +406,9 @@ test("MangaCopy and Danbooru source adapters parse responses via injected transp
   expect(mangaPage.items[0].title).toBe("测试拷贝漫画");
   expect(mangaPage.items[0].coverReferer).toBe("https://www.mangacopy.com/");
   const pages = await mangaCopy.getMangaPages!("ceshi-manhua/ch-uuid");
-  // Verify `words: [1, 0]` reordered p1 before p2 and upgraded originalUrl
+  expect(pages.length).toBe(1);
   expect(pages[0].url).toBe("https://cdn.mangacopy.com/p1.c800x.webp");
   expect(pages[0].originalUrl).toBe("https://cdn.mangacopy.com/p1.c1500x.webp");
-  expect(pages[1].url).toBe("https://cdn.mangacopy.com/p2.c800x.webp");
 
   const danbooru = createDanbooruSource(mockTransport);
   const illustPage = await danbooru.discover("illustration", "popular");

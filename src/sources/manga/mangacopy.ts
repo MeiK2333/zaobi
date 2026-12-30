@@ -7,18 +7,26 @@ import {
   type PageResult,
   type SourceAdapter,
 } from "../types";
+import { decryptCopyMangaPayload } from "./aes128cbc";
 
 const SITE_BASE = "https://www.mangacopy.com";
 const API_BASE = "https://api.mangacopy.com/api/v3";
 const PAGE_LIMIT = 24;
 
-const COPY_HEADERS: Record<string, string> = {
+const COPY_API_HEADERS: Record<string, string> = {
   Accept: "application/json",
-  "User-Agent": "COPY/2.2.5",
+  "User-Agent": "COPY/3.0.6",
   source: "copyApp",
   platform: "3",
-  version: "2.2.5",
+  version: "3.0.6",
   region: "1",
+  Referer: `${SITE_BASE}/`,
+};
+
+const COPY_WEB_HEADERS: Record<string, string> = {
+  "User-Agent":
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
   Referer: `${SITE_BASE}/`,
 };
 
@@ -51,32 +59,34 @@ interface CopyListResults<T> {
   list?: T[];
 }
 
-interface CopyDetailResults {
-  comic: CopyComicRecord;
-}
-
-export interface CopyChapterRecord {
-  uuid: string;
-  comic_path_word?: string;
-  name: string;
-  index?: number;
-  size?: number;
-  datetime_created?: string;
-}
-
-export interface CopyChapterContentResults {
-  chapter: {
-    uuid?: string;
-    name?: string;
-    contents?: Array<{ url: string }>;
-    words?: number[];
-  };
+interface CopyWebChaptersPayload {
+  groups?: Record<
+    string,
+    {
+      name?: string;
+      chapters?: Array<{
+        id: string;
+        name: string;
+        type?: number;
+      }>;
+    }
+  >;
 }
 
 function parseStatus(status?: { value?: number }): MediaItem["status"] {
   if (status?.value === 0) return "ongoing";
   if (status?.value === 1) return "completed";
   return "unknown";
+}
+
+function decodeHtmlEntities(raw: string): string {
+  return raw
+    .replaceAll("&amp;", "&")
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&#39;", "'")
+    .trim();
 }
 
 export function parseCopyComic(record: CopyComicRecord): MediaItem {
@@ -105,64 +115,116 @@ export function parseCopyComic(record: CopyComicRecord): MediaItem {
   };
 }
 
-export function parseCopyChapters(
+export function parseCopyDetailHtml(
+  pathWord: string,
+  html: string,
+): { item: MediaItem; aesKey: string } {
+  const keyMatch = html.match(/var\s+(?:ccz|dio|ccy)\s*=\s*'([^']+)'/);
+  const aesKey = keyMatch?.[1] ?? "";
+
+  const titleMatch = html.match(/<h6[^>]*title="([^"]+)"/) ?? html.match(/<h6[^>]*>([^<]+)<\/h6>/);
+  const title = titleMatch ? decodeHtmlEntities(titleMatch[1]) : pathWord;
+
+  const coverMatch = html.match(/comicParticulars-left-img[\s\S]*?data-src="([^"]+)"/);
+  const coverUrl = coverMatch?.[1] ?? "";
+
+  const authors: NamedRef[] = [];
+  for (const m of html.matchAll(/<a\s+href="\/author\/([^"/]+)\/comics"[^>]*>([^<]+)<\/a>/g)) {
+    const id = decodeURIComponent(m[1]);
+    const name = decodeHtmlEntities(m[2]);
+    if (!authors.some((a) => a.id === id)) {
+      authors.push({ id, name });
+    }
+  }
+
+  const tags: NamedRef[] = [];
+  for (const m of html.matchAll(/<a\s+href="\/comics\?theme=([^"&]+)"[^>]*>([^<]+)<\/a>/g)) {
+    const id = decodeURIComponent(m[1]);
+    const name = decodeHtmlEntities(m[2]).replace(/^#/, "");
+    if (!tags.some((t) => t.id === id)) {
+      tags.push({ id, name });
+    }
+  }
+
+  const introMatch = html.match(/<p\s+class="intro"[^>]*>([\s\S]*?)<\/p>/);
+  const summary = introMatch
+    ? decodeHtmlEntities(introMatch[1].replace(/<[^>]+>/g, " ").replace(/\s+/g, " "))
+    : undefined;
+
+  const statusText = html.match(/<span>狀態：<\/span>\s*<span[^>]*>([^<]+)<\/span>/)?.[1]?.trim();
+  const status: MediaItem["status"] =
+    statusText?.includes("完結") || statusText?.includes("完结")
+      ? "completed"
+      : statusText?.includes("連載") || statusText?.includes("连载")
+        ? "ongoing"
+        : "unknown";
+
+  return {
+    aesKey,
+    item: {
+      id: `mangacopy:${pathWord}`,
+      sourceId: "mangacopy",
+      externalId: pathWord,
+      kind: "manga",
+      title,
+      coverUrl,
+      coverReferer: `${SITE_BASE}/`,
+      authors,
+      tags,
+      summary: summary || undefined,
+      status,
+      updatedAt: Date.now(),
+    },
+  };
+}
+
+export function parseCopyWebChapters(
   mediaId: string,
-  comicPathWord: string,
-  records: CopyChapterRecord[],
+  pathWord: string,
+  payload: CopyWebChaptersPayload,
 ): Chapter[] {
-  return records.map((rec, idx) => ({
-    id: `${mediaId}:${rec.uuid}`,
+  const groups = payload.groups ?? {};
+  const list =
+    groups.default?.chapters && groups.default.chapters.length > 0
+      ? groups.default.chapters
+      : Object.values(groups).flatMap((g) => g.chapters ?? []);
+
+  return list.map((ch, idx) => ({
+    id: `${mediaId}:${ch.id}`,
     mediaId,
-    externalId: `${comicPathWord}/${rec.uuid}`,
-    index: rec.index ?? idx,
-    title: rec.name || `#${idx + 1}`,
-    pageCount: rec.size ?? undefined,
-    publishedAt: rec.datetime_created ? Date.parse(rec.datetime_created) || undefined : undefined,
+    externalId: `${pathWord}/${ch.id}`,
+    index: idx,
+    title: ch.name || `#${idx + 1}`,
   }));
 }
 
-/**
- * Reorder CopyManga chapter images using the `words` index mapping.
- * `words[i]` specifies the true reading position of `contents[i]`.
- */
-export function parseCopyChapterPages(payload: CopyChapterContentResults): ImageAsset[] {
-  const contents = payload.chapter?.contents ?? [];
-  const words = payload.chapter?.words ?? [];
+export function parseCopyChapterHtml(html: string): ImageAsset[] {
+  const keyMatch = html.match(/var\s+(?:cct|ccy|ccz|dio)\s*=\s*'([^']+)'/);
+  const contentMatch =
+    html.match(/var\s+contentKey\s*=\s*'([^']+)'/) ?? html.match(/contentKey="([^"]+)"/);
 
-  let orderedUrls: string[];
-  if (words.length === contents.length && contents.length > 0) {
-    const slots = new Array<string | undefined>(contents.length);
-    let valid = true;
-    for (let i = 0; i < contents.length; i++) {
-      const targetIndex = words[i];
-      if (
-        typeof targetIndex !== "number" ||
-        targetIndex < 0 ||
-        targetIndex >= contents.length ||
-        slots[targetIndex] !== undefined
-      ) {
-        valid = false;
-        break;
-      }
-      slots[targetIndex] = contents[i].url;
-    }
-    orderedUrls = valid
-      ? slots.filter((u): u is string => Boolean(u))
-      : contents.map((item) => item.url);
-  } else {
-    orderedUrls = contents.map((item) => item.url);
+  if (!keyMatch?.[1] || !contentMatch?.[1]) {
+    return [];
   }
 
-  return orderedUrls.map((url) => ({
-    url,
-    originalUrl: url.replace(/\.c\d+x\./, ".c1500x."),
-    referer: `${SITE_BASE}/`,
-  }));
+  const decrypted = decryptCopyMangaPayload(keyMatch[1], contentMatch[1]);
+  const rawList = JSON.parse(decrypted) as Array<{ url: string }>;
+  return rawList
+    .filter((entry) => Boolean(entry?.url))
+    .map((entry) => ({
+      url: entry.url,
+      originalUrl: entry.url.replace(/\.c\d+x\./, ".c1500x."),
+      referer: `${SITE_BASE}/`,
+    }));
 }
 
 export function createMangaCopySource(transport: HttpTransport = nativeHttpTransport): SourceAdapter {
-  async function fetchCopyJson<T>(url: string): Promise<T> {
-    const envelope = await fetchJson<CopyEnvelope<T>>(transport, url, COPY_HEADERS);
+  const detailCache = new Map<string, { result: MediaDetailResult; expiresAt: number }>();
+  const pagesCache = new Map<string, { pages: ImageAsset[]; expiresAt: number }>();
+  const CACHE_TTL_MS = 5 * 60 * 1000;
+
+  async function fetchCopyApiJson<T>(url: string): Promise<T> {
+    const envelope = await fetchJson<CopyEnvelope<T>>(transport, url, COPY_API_HEADERS);
     if (envelope.code !== undefined && envelope.code !== 200) {
       throw new Error(envelope.message || `MangaCopy API error ${envelope.code}`);
     }
@@ -172,8 +234,21 @@ export function createMangaCopySource(transport: HttpTransport = nativeHttpTrans
     return envelope.results;
   }
 
+  async function fetchWebText(url: string, extraHeaders?: Record<string, string>): Promise<string> {
+    const res = await transport.fetch({
+      url,
+      method: "GET",
+      headers: { ...COPY_WEB_HEADERS, ...extraHeaders },
+      timeoutMs: 15_000,
+    });
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error(`HTTP ${res.status} from ${url}`);
+    }
+    return res.bodyText;
+  }
+
   async function queryComicList(url: string, offset: number): Promise<PageResult<MediaItem>> {
-    const results = await fetchCopyJson<CopyListResults<CopyComicRecord>>(url);
+    const results = await fetchCopyApiJson<CopyListResults<CopyComicRecord>>(url);
     const items = (results.list ?? []).map(parseCopyComic);
     const nextOffset = offset + items.length;
     const total = results.total ?? nextOffset;
@@ -204,29 +279,63 @@ export function createMangaCopySource(transport: HttpTransport = nativeHttpTrans
     },
 
     async getDetail(pathWord): Promise<MediaDetailResult> {
+      const cached = detailCache.get(pathWord);
+      if (cached && cached.expiresAt > Date.now() && (cached.result.chapters?.length ?? 0) > 0) {
+        return cached.result;
+      }
+
       const encoded = encodeURIComponent(pathWord);
-      const [detailRes, chaptersRes] = await Promise.all([
-        fetchCopyJson<CopyDetailResults>(`${API_BASE}/comic2/${encoded}?platform=3`),
-        fetchCopyJson<CopyListResults<CopyChapterRecord>>(
-          `${API_BASE}/comic/${encoded}/group/default/chapters?limit=500&offset=0&platform=3`,
-        ),
+      const detailUrl = `${SITE_BASE}/comic/${encoded}`;
+      const [detailHtml, chaptersRaw] = await Promise.all([
+        fetchWebText(detailUrl),
+        fetchWebText(`${SITE_BASE}/comicdetail/${encoded}/chapters`, {
+          dnts: "1",
+          Referer: detailUrl,
+          Accept: "application/json",
+        }),
       ]);
-      const item = parseCopyComic(detailRes.comic);
-      const chapters = parseCopyChapters(item.id, pathWord, chaptersRes.list ?? []);
-      return { item, chapters };
+
+      const { item, aesKey } = parseCopyDetailHtml(pathWord, detailHtml);
+      const envelope = JSON.parse(chaptersRaw) as CopyEnvelope<string>;
+      if (envelope.code !== undefined && envelope.code !== 200) {
+        throw new Error(envelope.message || `MangaCopy chapters error ${envelope.code}`);
+      }
+
+      let chapters: Chapter[] = [];
+      if (envelope.results && aesKey) {
+        const decrypted = decryptCopyMangaPayload(aesKey, envelope.results);
+        const parsed = JSON.parse(decrypted) as CopyWebChaptersPayload;
+        chapters = parseCopyWebChapters(item.id, pathWord, parsed);
+      }
+
+      const result: MediaDetailResult = { item, chapters };
+      if (chapters.length > 0) {
+        detailCache.set(pathWord, { result, expiresAt: Date.now() + CACHE_TTL_MS });
+      }
+      return result;
     },
 
     async getMangaPages(chapterExternalId) {
+      const cached = pagesCache.get(chapterExternalId);
+      if (cached && cached.expiresAt > Date.now() && cached.pages.length > 0) {
+        return cached.pages;
+      }
+
       const slash = chapterExternalId.indexOf("/");
       if (slash <= 0 || slash === chapterExternalId.length - 1) {
         throw new Error(`Invalid MangaCopy chapter identifier: ${chapterExternalId}`);
       }
       const pathWord = chapterExternalId.slice(0, slash);
       const chapterUuid = chapterExternalId.slice(slash + 1);
-      const results = await fetchCopyJson<CopyChapterContentResults>(
-        `${API_BASE}/comic/${encodeURIComponent(pathWord)}/chapter2/${encodeURIComponent(chapterUuid)}?platform=3`,
+      const html = await fetchWebText(
+        `${SITE_BASE}/comic/${encodeURIComponent(pathWord)}/chapter/${encodeURIComponent(chapterUuid)}`,
+        { Referer: `${SITE_BASE}/comic/${encodeURIComponent(pathWord)}` },
       );
-      return parseCopyChapterPages(results);
+      const pages = parseCopyChapterHtml(html);
+      if (pages.length > 0) {
+        pagesCache.set(chapterExternalId, { pages, expiresAt: Date.now() + CACHE_TTL_MS });
+      }
+      return pages;
     },
 
     async getAuthorWorks(authorPathWord, cursor) {
