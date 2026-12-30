@@ -1,0 +1,764 @@
+//! Shared HTTP client with DoH + ECH, Cloudflare CIDR pre-routing,
+//! 3-tier TLS fallback (ECH -> Plain TLS -> No-SNI TLS), and lazy ECH refresh.
+
+mod client;
+
+use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
+
+use nsh_core::prelude::JsObject;
+use reqwest::Method;
+use url::Url;
+
+use crate::ech::{
+    self, CfIpRanges, CloudflareResolver, DEFAULT_BOOTSTRAP_DOHS, EchSession, EchStatus,
+    ResolvedBootstrap, tls,
+};
+use crate::error::{NativeError, Result};
+
+use client::{build_direct_client, build_ech_client, build_no_sni_client};
+
+/// Refresh the shared ECH config after 1 hour.
+const ECH_CONFIG_TTL: Duration = Duration::from_secs(60 * 60);
+/// Wait 5 minutes before retrying a failed lazy ECH config refresh.
+const ECH_REFRESH_RETRY: Duration = Duration::from_secs(5 * 60);
+/// Cache per-host TLS fallback decisions for 10 minutes.
+const TLS_FALLBACK_TTL: Duration = Duration::from_secs(10 * 60);
+
+/// Request payload passed from TSX to `Http.fetch`.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct HttpFetchRequest {
+    /// Target absolute URL (`http://` or `https://`).
+    pub url: String,
+    /// HTTP method (`"GET"`, `"POST"`, `"HEAD"`). Defaults to `"GET"`.
+    pub method: Option<String>,
+    /// Optional request headers.
+    pub headers: Option<BTreeMap<String, String>>,
+    /// Optional UTF-8 request body.
+    pub body: Option<String>,
+    /// Optional per-request timeout in milliseconds.
+    pub timeout_ms: Option<u32>,
+}
+
+/// Response payload returned from `Http.fetch` to TSX.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct HttpFetchResponse {
+    /// HTTP status code.
+    pub status: u32,
+    /// Final URL after any redirects.
+    pub url: String,
+    /// Response headers (lowercased names).
+    pub headers: BTreeMap<String, String>,
+    /// Response body decoded as UTF-8 text.
+    pub body_text: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NetworkMode {
+    Ech,
+    Direct,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum TlsFallback {
+    Plain,
+    NoSni,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct CachedFallback {
+    mode: TlsFallback,
+    until: Instant,
+}
+
+struct EchRuntime {
+    session: Arc<EchSession>,
+    resolver: Arc<CloudflareResolver>,
+    cf_cidrs: Arc<CfIpRanges>,
+    ech_client: reqwest::Client,
+    plain_client: reqwest::Client,
+    no_sni_client: Option<reqwest::Client>,
+    expires_at: SystemTime,
+    refresh_after: SystemTime,
+}
+
+struct PendingStartup {
+    generation: u64,
+    bootstrap: Option<ResolvedBootstrap>,
+    used_default_list: bool,
+    session: Option<Arc<EchSession>>,
+}
+
+struct ClientState {
+    mode: NetworkMode,
+    ech_control_generation: u64,
+    ech_generation: u64,
+    pending: Option<PendingStartup>,
+    ech: Option<EchRuntime>,
+    direct_client: Option<reqwest::Client>,
+    tls_fallback_until: HashMap<String, CachedFallback>,
+}
+
+impl Default for ClientState {
+    fn default() -> Self {
+        Self {
+            mode: NetworkMode::Ech,
+            ech_control_generation: 0,
+            ech_generation: 0,
+            pending: None,
+            ech: None,
+            direct_client: None,
+            tls_fallback_until: HashMap::new(),
+        }
+    }
+}
+
+/// Process-wide HTTP & ECH runtime manager.
+#[derive(Default)]
+pub(crate) struct HttpClient {
+    state: Mutex<ClientState>,
+    refresh: tokio::sync::Mutex<()>,
+}
+
+impl HttpClient {
+    /// Stage 1: install crypto provider and open a fresh startup generation.
+    pub(crate) fn ech_init(&self) -> Result<()> {
+        tls::ensure_default_crypto_provider();
+        let mut state = self.lock()?;
+        state.ech_control_generation = state.ech_control_generation.wrapping_add(1);
+        let generation = state.ech_control_generation;
+        state.pending = Some(PendingStartup {
+            generation,
+            bootstrap: None,
+            used_default_list: false,
+            session: None,
+        });
+        Ok(())
+    }
+
+    /// Stage 2: resolve the custom or default bootstrap DoH endpoint.
+    pub(crate) async fn ech_connect_bootstrap(&self, custom_doh: Option<String>) -> Result<String> {
+        tls::ensure_default_crypto_provider();
+        let generation = self.ensure_pending_generation()?;
+        let used_default_list = custom_doh
+            .as_deref()
+            .is_none_or(|value| value.trim().is_empty());
+
+        let resolved = ech::connect_bootstrap(custom_doh).await?;
+        let url = resolved.url.clone();
+
+        let mut state = self.lock()?;
+        if let Some(pending) = state.pending.as_mut()
+            && pending.generation == generation
+        {
+            pending.bootstrap = Some(resolved);
+            pending.used_default_list = used_default_list;
+        }
+        Ok(url)
+    }
+
+    /// Stage 3: fetch `cloudflare-ech.com`'s ECH config and prepare `EchSession`.
+    pub(crate) async fn ech_fetch_config(&self, bootstrap_doh: String) -> Result<()> {
+        let (generation, staged_bootstrap, used_default_list) = {
+            let state = self.lock()?;
+            match state.pending.as_ref() {
+                Some(pending) => (
+                    pending.generation,
+                    pending.bootstrap.clone(),
+                    pending.used_default_list,
+                ),
+                None => (state.ech_control_generation, None, false),
+            }
+        };
+
+        let session = match staged_bootstrap {
+            Some(ref resolved) if resolved.url == bootstrap_doh => {
+                match EchSession::from_resolved_bootstrap(resolved).await {
+                    Ok(session) => session,
+                    Err(first_error) if used_default_list => {
+                        try_remaining_default_bootstraps(&bootstrap_doh, first_error).await?
+                    }
+                    Err(error) => return Err(error),
+                }
+            }
+            _ => EchSession::bootstrap(&bootstrap_doh).await?,
+        };
+
+        let mut state = self.lock()?;
+        if let Some(pending) = state.pending.as_mut()
+            && pending.generation == generation
+        {
+            pending.session = Some(Arc::new(session));
+        }
+        Ok(())
+    }
+
+    /// Stage 4: verify ECH + Cloudflare DoH by fetching `api.cloudflare.com/client/v4/ips`,
+    /// then activate the ECH runtime.
+    pub(crate) async fn ech_verify_and_finish(&self) -> Result<EchStatus> {
+        let (generation, session) = {
+            let state = self.lock()?;
+            let pending = state.pending.as_ref().ok_or_else(|| {
+                NativeError::Unexpected("ECH startup has not been initialized".into())
+            })?;
+            let session = pending.session.clone().ok_or_else(|| {
+                NativeError::Unexpected("ECH config has not been fetched yet".into())
+            })?;
+            (pending.generation, session)
+        };
+
+        let resolver = session.resolver();
+        let ech_client = build_ech_client(&session, resolver.clone(), true)?;
+        let plain_client = build_ech_client(&session, resolver.clone(), false)?;
+        let no_sni_client = build_no_sni_client(&session, resolver.clone()).ok();
+
+        // Stage 4 live verification + CF CIDR table fetch in one ECH request.
+        let cf_cidrs = Arc::new(CfIpRanges::fetch(&ech_client).await?);
+
+        let now = SystemTime::now();
+        {
+            let mut state = self.lock()?;
+            if state.ech_control_generation != generation {
+                return self.ech_status_from_state(&state);
+            }
+            state.mode = NetworkMode::Ech;
+            state.pending = None;
+            state.ech_generation = state.ech_generation.wrapping_add(1);
+            state.tls_fallback_until.clear();
+            state.ech = Some(EchRuntime {
+                session,
+                resolver,
+                cf_cidrs,
+                ech_client,
+                plain_client,
+                no_sni_client,
+                expires_at: now + ECH_CONFIG_TTL,
+                refresh_after: now + ECH_CONFIG_TTL,
+            });
+            self.ech_status_from_state(&state)
+        }
+    }
+
+    /// Switch to plain direct mode (used when the user clicks "Skip" on startup).
+    pub(crate) fn ech_use_direct(&self) -> Result<()> {
+        tls::ensure_default_crypto_provider();
+        let direct_client = build_direct_client()?;
+        let mut state = self.lock()?;
+        state.mode = NetworkMode::Direct;
+        state.ech = None;
+        state.pending = None;
+        state.tls_fallback_until.clear();
+        state.direct_client = Some(direct_client);
+        state.ech_generation = state.ech_generation.wrapping_add(1);
+        state.ech_control_generation = state.ech_control_generation.wrapping_add(1);
+        Ok(())
+    }
+
+    /// Return current ECH / Direct runtime status.
+    pub(crate) fn ech_status(&self) -> Result<EchStatus> {
+        let state = self.lock()?;
+        self.ech_status_from_state(&state)
+    }
+
+    /// Execute an HTTP request using the active network mode.
+    pub(crate) async fn fetch(&self, req: HttpFetchRequest) -> Result<HttpFetchResponse> {
+        let url = Url::parse(req.url.trim()).map_err(|_| NativeError::InvalidInput {
+            field: "url",
+            reason: "must be an absolute http/https URL".into(),
+        })?;
+        if url.scheme() != "http" && url.scheme() != "https" {
+            return Err(NativeError::InvalidInput {
+                field: "url",
+                reason: "scheme must be http or https".into(),
+            });
+        }
+
+        let method = parse_method(req.method.as_deref())?;
+        let timeout = req.timeout_ms.map(|ms| Duration::from_millis(ms as u64));
+
+        let response = self
+            .send(&url, |client| {
+                let mut builder = client.request(method.clone(), url.as_str());
+                if let Some(headers) = &req.headers {
+                    for (name, value) in headers {
+                        builder = builder.header(name.as_str(), value.as_str());
+                    }
+                }
+                if let Some(body) = &req.body {
+                    builder = builder.body(body.clone());
+                }
+                if let Some(timeout) = timeout {
+                    builder = builder.timeout(timeout);
+                }
+                builder
+            })
+            .await?;
+
+        let status = response.status().as_u16() as u32;
+        let final_url = response.url().to_string();
+        let mut headers = BTreeMap::new();
+        for (name, value) in response.headers() {
+            if let Ok(text) = value.to_str() {
+                headers
+                    .entry(name.as_str().to_owned())
+                    .and_modify(|existing: &mut String| {
+                        existing.push_str(", ");
+                        existing.push_str(text);
+                    })
+                    .or_insert_with(|| text.to_owned());
+            }
+        }
+        let body_text = response.text().await.map_err(|error| NativeError::Network {
+            url: final_url.clone(),
+            reason: error.to_string(),
+        })?;
+
+        Ok(HttpFetchResponse {
+            status,
+            url: final_url,
+            headers,
+            body_text,
+        })
+    }
+
+    async fn send<F>(&self, url: &Url, build: F) -> Result<reqwest::Response>
+    where
+        F: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
+    {
+        if url.scheme() == "https" {
+            self.refresh_ech_if_due().await;
+        }
+
+        let snapshot = self.snapshot_ech_clients()?;
+        let Some((resolver, cf_cidrs, ech_client, plain_client, no_sni_client)) = snapshot else {
+            let direct = self.direct_client()?;
+            return build(&direct)
+                .send()
+                .await
+                .map_err(|error| NativeError::Network {
+                    url: url.to_string(),
+                    reason: error.to_string(),
+                });
+        };
+
+        // Plain HTTP requests still use CloudflareResolver without TLS fallback.
+        if url.scheme() != "https" {
+            return build(&plain_client)
+                .send()
+                .await
+                .map_err(|error| NativeError::Network {
+                    url: url.to_string(),
+                    reason: error.to_string(),
+                });
+        }
+
+        let host = url
+            .host_str()
+            .ok_or_else(|| NativeError::InvalidInput {
+                field: "url",
+                reason: "URL must include a host".into(),
+            })?
+            .to_ascii_lowercase();
+
+        // 1. Honor cached per-host TLS fallback first.
+        if let Some(cached_mode) = self.tls_fallback_mode(&host)? {
+            match cached_mode {
+                TlsFallback::Plain => match build(&plain_client).send().await {
+                    Ok(response) => return Ok(response),
+                    Err(error) if is_tls_fallback_error(&error) => {
+                        self.clear_tls_fallback(&host);
+                        if let Some(no_sni) = no_sni_client.as_ref() {
+                            return self
+                                .try_no_sni(url, &host, no_sni, &build)
+                                .await;
+                        }
+                        return Err(network_error(url, error));
+                    }
+                    Err(error) => return Err(network_error(url, error)),
+                },
+                TlsFallback::NoSni => {
+                    if let Some(no_sni) = no_sni_client.as_ref() {
+                        match build(no_sni).send().await {
+                            Ok(response) => return Ok(response),
+                            Err(error) => {
+                                self.clear_tls_fallback(&host);
+                                return Err(network_error(url, error));
+                            }
+                        }
+                    }
+                    self.clear_tls_fallback(&host);
+                }
+            }
+        }
+
+        // 2. Resolve host via Cloudflare DoH (60s cache) and classify by CF CIDR.
+        let ips = resolver.resolve_ips(&host).await?;
+        let is_cloudflare = cf_cidrs.any_matches(&ips);
+
+        // 3. CF hosts attempt ECH first; non-CF hosts skip straight to plain TLS.
+        if is_cloudflare {
+            match build(&ech_client).send().await {
+                Ok(response) => return Ok(response),
+                Err(error) if is_tls_fallback_error(&error) => {}
+                Err(error) => return Err(network_error(url, error)),
+            }
+        }
+
+        match build(&plain_client).send().await {
+            Ok(response) => {
+                let _ = self.cache_tls_fallback(&host, TlsFallback::Plain);
+                Ok(response)
+            }
+            Err(error) if is_tls_fallback_error(&error) => {
+                if let Some(no_sni) = no_sni_client.as_ref() {
+                    self.try_no_sni(url, &host, no_sni, &build).await
+                } else {
+                    Err(network_error(url, error))
+                }
+            }
+            Err(error) => Err(network_error(url, error)),
+        }
+    }
+
+    async fn try_no_sni<F>(
+        &self,
+        url: &Url,
+        host: &str,
+        no_sni: &reqwest::Client,
+        build: &F,
+    ) -> Result<reqwest::Response>
+    where
+        F: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
+    {
+        match build(no_sni).send().await {
+            Ok(response) => {
+                let _ = self.cache_tls_fallback(host, TlsFallback::NoSni);
+                Ok(response)
+            }
+            Err(error) => Err(network_error(url, error)),
+        }
+    }
+
+    async fn refresh_ech_if_due(&self) {
+        if !self.refresh_is_due() {
+            return;
+        }
+
+        let _guard = self.refresh.lock().await;
+        let Some((generation, bootstrap_doh, cf_cidrs)) = self.refresh_target() else {
+            return;
+        };
+
+        let session = match EchSession::bootstrap(&bootstrap_doh).await {
+            Ok(session) => Arc::new(session),
+            Err(_) => {
+                self.postpone_refresh(generation);
+                return;
+            }
+        };
+
+        if self
+            .install_refreshed_ech(generation, session, cf_cidrs)
+            .is_err()
+        {
+            self.postpone_refresh(generation);
+        }
+    }
+
+    fn refresh_is_due(&self) -> bool {
+        let Ok(state) = self.lock() else {
+            return false;
+        };
+        state
+            .ech
+            .as_ref()
+            .is_some_and(|runtime| runtime.refresh_after <= SystemTime::now())
+    }
+
+    fn refresh_target(&self) -> Option<(u64, String, Arc<CfIpRanges>)> {
+        let state = self.lock().ok()?;
+        let runtime = state.ech.as_ref()?;
+        if runtime.refresh_after > SystemTime::now() {
+            return None;
+        }
+        Some((
+            state.ech_generation,
+            runtime.session.bootstrap_doh().to_owned(),
+            runtime.cf_cidrs.clone(),
+        ))
+    }
+
+    fn install_refreshed_ech(
+        &self,
+        generation: u64,
+        session: Arc<EchSession>,
+        cf_cidrs: Arc<CfIpRanges>,
+    ) -> Result<()> {
+        let resolver = session.resolver();
+        let ech_client = build_ech_client(&session, resolver.clone(), true)?;
+        let plain_client = build_ech_client(&session, resolver.clone(), false)?;
+        let no_sni_client = build_no_sni_client(&session, resolver.clone()).ok();
+        let now = SystemTime::now();
+
+        let mut state = self.lock()?;
+        if state.ech_generation != generation || state.ech.is_none() {
+            return Ok(());
+        }
+
+        state.ech_generation = state.ech_generation.wrapping_add(1);
+        state.ech = Some(EchRuntime {
+            session,
+            resolver,
+            cf_cidrs,
+            ech_client,
+            plain_client,
+            no_sni_client,
+            expires_at: now + ECH_CONFIG_TTL,
+            refresh_after: now + ECH_CONFIG_TTL,
+        });
+        Ok(())
+    }
+
+    fn postpone_refresh(&self, generation: u64) {
+        let Ok(mut state) = self.lock() else {
+            return;
+        };
+        if state.ech_generation != generation {
+            return;
+        }
+        if let Some(runtime) = state.ech.as_mut() {
+            runtime.refresh_after = SystemTime::now() + ECH_REFRESH_RETRY;
+        }
+    }
+
+    fn snapshot_ech_clients(
+        &self,
+    ) -> Result<
+        Option<(
+            Arc<CloudflareResolver>,
+            Arc<CfIpRanges>,
+            reqwest::Client,
+            reqwest::Client,
+            Option<reqwest::Client>,
+        )>,
+    > {
+        let state = self.lock()?;
+        if state.mode != NetworkMode::Ech {
+            return Ok(None);
+        }
+        Ok(state.ech.as_ref().map(|runtime| {
+            (
+                runtime.resolver.clone(),
+                runtime.cf_cidrs.clone(),
+                runtime.ech_client.clone(),
+                runtime.plain_client.clone(),
+                runtime.no_sni_client.clone(),
+            )
+        }))
+    }
+
+    fn direct_client(&self) -> Result<reqwest::Client> {
+        let mut state = self.lock()?;
+        if let Some(client) = state.direct_client.as_ref() {
+            return Ok(client.clone());
+        }
+        let client = build_direct_client()?;
+        state.direct_client = Some(client.clone());
+        Ok(client)
+    }
+
+    fn ensure_pending_generation(&self) -> Result<u64> {
+        let mut state = self.lock()?;
+        if let Some(pending) = state.pending.as_ref() {
+            return Ok(pending.generation);
+        }
+        state.ech_control_generation = state.ech_control_generation.wrapping_add(1);
+        let generation = state.ech_control_generation;
+        state.pending = Some(PendingStartup {
+            generation,
+            bootstrap: None,
+            used_default_list: false,
+            session: None,
+        });
+        Ok(generation)
+    }
+
+    fn ech_status_from_state(&self, state: &ClientState) -> Result<EchStatus> {
+        match (state.mode, state.ech.as_ref()) {
+            (NetworkMode::Ech, Some(runtime)) => {
+                let expires_at = runtime
+                    .expires_at
+                    .duration_since(SystemTime::UNIX_EPOCH)
+                    .ok()
+                    .map(|duration| duration.as_secs() as f64);
+                Ok(EchStatus {
+                    mode: "ech".into(),
+                    ready: true,
+                    config_domain: Some(runtime.session.config_domain().to_owned()),
+                    bootstrap_doh: Some(runtime.session.bootstrap_doh().to_owned()),
+                    cf_cidr_count: runtime.cf_cidrs.len() as u32,
+                    expires_at,
+                })
+            }
+            (NetworkMode::Direct, _) => Ok(EchStatus {
+                mode: "direct".into(),
+                ready: true,
+                config_domain: None,
+                bootstrap_doh: None,
+                cf_cidr_count: 0,
+                expires_at: None,
+            }),
+            (NetworkMode::Ech, None) => Ok(EchStatus {
+                mode: "ech".into(),
+                ready: false,
+                config_domain: None,
+                bootstrap_doh: None,
+                cf_cidr_count: 0,
+                expires_at: None,
+            }),
+        }
+    }
+
+    fn tls_fallback_mode(&self, host: &str) -> Result<Option<TlsFallback>> {
+        let mut state = self.lock()?;
+        match state.tls_fallback_until.get(host).copied() {
+            Some(CachedFallback { mode, until }) if until > Instant::now() => Ok(Some(mode)),
+            Some(_) => {
+                state.tls_fallback_until.remove(host);
+                Ok(None)
+            }
+            None => Ok(None),
+        }
+    }
+
+    fn cache_tls_fallback(&self, host: &str, mode: TlsFallback) -> Result<()> {
+        let now = Instant::now();
+        let mut state = self.lock()?;
+        state
+            .tls_fallback_until
+            .retain(|_, cached| cached.until > now);
+        state.tls_fallback_until.insert(
+            host.to_owned(),
+            CachedFallback {
+                mode,
+                until: now + TLS_FALLBACK_TTL,
+            },
+        );
+        Ok(())
+    }
+
+    fn clear_tls_fallback(&self, host: &str) {
+        if let Ok(mut state) = self.lock() {
+            state.tls_fallback_until.remove(host);
+        }
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, ClientState>> {
+        self.state
+            .lock()
+            .map_err(|_| NativeError::Unexpected("HTTP client state lock poisoned".into()))
+    }
+}
+
+async fn try_remaining_default_bootstraps(
+    failed_url: &str,
+    first_error: NativeError,
+) -> Result<EchSession> {
+    let mut last_error = first_error;
+    for endpoint in DEFAULT_BOOTSTRAP_DOHS {
+        if endpoint == failed_url {
+            continue;
+        }
+        match EchSession::bootstrap(endpoint).await {
+            Ok(session) => return Ok(session),
+            Err(error) => last_error = error,
+        }
+    }
+    Err(last_error)
+}
+
+fn parse_method(raw: Option<&str>) -> Result<Method> {
+    match raw.map(str::trim).filter(|value| !value.is_empty()) {
+        None => Ok(Method::GET),
+        Some(value) => match value.to_ascii_uppercase().as_str() {
+            "GET" => Ok(Method::GET),
+            "POST" => Ok(Method::POST),
+            "HEAD" => Ok(Method::HEAD),
+            other => Err(NativeError::InvalidInput {
+                field: "method",
+                reason: format!("unsupported HTTP method: {other}"),
+            }),
+        },
+    }
+}
+
+fn is_tls_fallback_error(error: &reqwest::Error) -> bool {
+    error.is_connect() || error.is_timeout()
+}
+
+fn network_error(url: &Url, error: reqwest::Error) -> NativeError {
+    NativeError::Network {
+        url: url.to_string(),
+        reason: error.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn direct_mode_clears_ech_and_reports_ready() {
+        let http = HttpClient::default();
+        assert!(!http.ech_status().unwrap().ready);
+        assert_eq!(http.ech_status().unwrap().mode, "ech");
+
+        http.ech_use_direct().unwrap();
+        let status = http.ech_status().unwrap();
+        assert_eq!(status.mode, "direct");
+        assert!(status.ready);
+        assert_eq!(status.cf_cidr_count, 0);
+        assert!(status.expires_at.is_none());
+    }
+
+    #[test]
+    fn caches_and_clears_host_tls_fallback() {
+        let http = HttpClient::default();
+        assert_eq!(http.tls_fallback_mode("example.com").unwrap(), None);
+
+        http.cache_tls_fallback("example.com", TlsFallback::Plain)
+            .unwrap();
+        assert_eq!(
+            http.tls_fallback_mode("example.com").unwrap(),
+            Some(TlsFallback::Plain)
+        );
+
+        http.clear_tls_fallback("example.com");
+        assert_eq!(http.tls_fallback_mode("example.com").unwrap(), None);
+    }
+
+    #[test]
+    fn parses_supported_http_methods() {
+        assert_eq!(parse_method(None).unwrap(), Method::GET);
+        assert_eq!(parse_method(Some("post")).unwrap(), Method::POST);
+        assert_eq!(parse_method(Some("HEAD")).unwrap(), Method::HEAD);
+        assert!(parse_method(Some("DELETE")).is_err());
+    }
+
+    #[tokio::test]
+    #[ignore = "performs live DoH + ECH bootstrap and CF IPs verification"]
+    async fn live_four_stage_startup_and_cf_routing() {
+        let http = HttpClient::default();
+        http.ech_init().unwrap();
+        let doh = http.ech_connect_bootstrap(None).await.unwrap();
+        http.ech_fetch_config(doh).await.unwrap();
+        let status = http.ech_verify_and_finish().await.unwrap();
+
+        assert_eq!(status.mode, "ech");
+        assert!(status.ready);
+        assert_eq!(status.config_domain.as_deref(), Some("cloudflare-ech.com"));
+        assert!(status.cf_cidr_count > 0);
+        assert!(status.expires_at.is_some());
+    }
+}

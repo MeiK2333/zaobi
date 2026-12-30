@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "zaobi-native",
+      "version": "0.1.0",
+      "path": "ext/zaobi-native",
+      "module": "zaobi-native"
+    }
+  ]
+}

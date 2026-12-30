@@ -1,19 +1,88 @@
 import { expect, open, test } from "nsh/test";
+import { Ech } from "zaobi-native";
+
+const STAGES = [
+  "正在初始化…",
+  "正在连接初始服务器…",
+  "正在获取加密配置…",
+  "正在测试加密连接…",
+];
 
 for (const colorScheme of ["light", "dark"] as const) {
-  test(`startup preview then counter (${colorScheme})`, async () => {
-    const app = await open("./App.tsx", { clock: {}, colorScheme });
+  test(`4-stage ECH startup then main screen (${colorScheme})`, async () => {
+    const app = await open("./test/startup.fixture.tsx", {
+      clock: {},
+      colorScheme,
+      storage: { scenario: "success" },
+    });
     const ring = app.layout("id:startup-ring")!;
     expect(ring.width).toBeGreaterThan(0);
     expect(ring.height).toBe(ring.width);
-    for (const [index, label] of ["正在初始化…", "正在连接初始服务器…", "正在获取加密配置…", "正在测试加密连接…"].entries()) {
+
+    for (const [index, label] of STAGES.entries()) {
       expect(app.texts()).toContain(`${(index + 1) * 25}%`);
       expect(app.texts()).toContain(label);
       await app.clock!.runFor(600);
     }
+
+    expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
     expect(app.texts()).toContain("0");
     await app.press("Tap");
     await app.press("Tap");
     expect(app.texts()).toContain("2");
   });
 }
+
+test("startup failure shows error and recovers on retry", async () => {
+  const app = await open("./test/startup.fixture.tsx", {
+    clock: {},
+    storage: { scenario: "fail-then-retry" },
+  });
+
+  await app.clock!.runFor(1200);
+  expect(app.texts()).toContain("无法连接初始服务器");
+  expect(app.texts()).toContain("重试");
+  expect(app.texts()).toContain("跳过");
+
+  await app.press("id:startup-retry");
+  await app.clock!.runFor(2400);
+  expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
+});
+
+test("startup failure allows skipping to direct mode", async () => {
+  const app = await open("./test/startup.fixture.tsx", {
+    clock: {},
+    storage: { scenario: "fail-then-skip" },
+  });
+
+  await app.clock!.runFor(1800);
+  expect(app.texts()).toContain("获取加密配置超时");
+
+  await app.press("id:startup-skip");
+  await app.clock!.runFor(50);
+  expect(app.texts()).toContain("直连模式（已跳过 ECH）");
+});
+
+test("fast backend stages still respect minimum display time per step", async () => {
+  const app = await open("./test/startup.fixture.tsx", {
+    clock: {},
+    storage: { scenario: "instant" },
+  });
+
+  for (const [index, label] of STAGES.entries()) {
+    expect(app.texts()).toContain(`${(index + 1) * 25}%`);
+    expect(app.texts()).toContain(label);
+    await app.clock!.runFor(320);
+  }
+
+  expect(app.texts()).toContain("DoH + ECH 已就绪（22 个 CF 网段）");
+});
+
+test("native Ech bridge switches to direct mode and reports status", async () => {
+  await Ech.useDirect();
+  const status = await Ech.getStatus();
+  expect(status.mode).toBe("direct");
+  expect(status.ready).toBe(true);
+  expect(status.cfCidrCount).toBe(0);
+  expect(status.expiresAt).toBe(null);
+});

@@ -1,0 +1,131 @@
+import { computed, signal, Text, View } from "nsh";
+import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
+import { StartupStatus } from "../ui/StartupStatus";
+
+export const STARTUP_STAGES = [
+  "正在初始化…",
+  "正在连接初始服务器…",
+  "正在获取加密配置…",
+  "正在测试加密连接…",
+] as const;
+
+export const DEFAULT_MIN_STAGE_MS = 320;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+export interface ZaobiAppProps {
+  driver?: EchStartupDriver;
+  minStageMs?: number;
+}
+
+export function ZaobiApp(props: ZaobiAppProps = {}) {
+  const driver = props.driver ?? nativeEchDriver;
+  const minStageMs = props.minStageMs ?? DEFAULT_MIN_STAGE_MS;
+  const step = signal(0);
+  const error = signal<string | null>(null);
+  const status = signal<EchStatus | null>(null);
+  const loading = computed(() => status() === null);
+  let runId = 0;
+
+  async function runStartup() {
+    const currentRun = ++runId;
+    error.set(null);
+    status.set(null);
+    step.set(0);
+
+    // 后台按真实速度连续执行 4 个阶段，不受前端最小展示时长阻塞。
+    const stage0 = driver.init();
+    const stage1 = stage0.then(() => driver.connectBootstrap());
+    const stage2 = stage1.then((bootstrapDoh) => driver.fetchConfig(bootstrapDoh));
+    const stage3 = stage2.then(() => driver.verifyAndFinish());
+    const stagePromises: Array<Promise<unknown>> = [stage0, stage1, stage2, stage3];
+    for (const promise of stagePromises) {
+      void promise.catch(() => undefined);
+    }
+
+    try {
+      for (let i = 0; i < stagePromises.length; i++) {
+        step.set(i);
+        const startedAt = Date.now();
+        const result = await stagePromises[i];
+        if (runId !== currentRun) return;
+
+        const remaining = minStageMs - (Date.now() - startedAt);
+        if (remaining > 0) {
+          await sleep(remaining);
+          if (runId !== currentRun) return;
+        }
+
+        if (i === stagePromises.length - 1) {
+          status.set(result as EchStatus);
+        }
+      }
+    } catch (err) {
+      if (runId !== currentRun) return;
+      error.set(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  async function skipToDirect() {
+    const currentRun = ++runId;
+    error.set(null);
+    try {
+      await driver.useDirect();
+      if (runId !== currentRun) return;
+      status.set({
+        mode: "direct",
+        ready: true,
+        configDomain: null,
+        bootstrapDoh: null,
+        cfCidrCount: 0,
+        expiresAt: null,
+      });
+    } catch (err) {
+      if (runId !== currentRun) return;
+      error.set(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  void runStartup();
+
+  return (
+    <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] items-center justify-center gap-4 bg-background">
+      {loading() ? (
+        <StartupStatus
+          label={STARTUP_STAGES[step()]}
+          step={step() + 1}
+          total={STARTUP_STAGES.length}
+          error={error()}
+          onRetry={() => void runStartup()}
+          onSkip={() => void skipToDirect()}
+        />
+      ) : (
+        <MainPlaceholder status={status()!} />
+      )}
+    </View>
+  );
+}
+
+function MainPlaceholder(props: { status: EchStatus }) {
+  const count = signal(0);
+  const modeLabel = () =>
+    props.status.mode === "ech"
+      ? `DoH + ECH 已就绪（${props.status.cfCidrCount} 个 CF 网段）`
+      : "直连模式（已跳过 ECH）";
+
+  return (
+    <View class="items-center gap-4">
+      <Text testID="network-mode" class="text-sm text-muted-foreground">
+        {modeLabel()}
+      </Text>
+      <Text class="text-3xl font-semibold text-foreground">{count()}</Text>
+      <View
+        onPress={() => count.update((c) => c + 1)}
+        role="button"
+        class="rounded-(--radius) bg-primary px-5 py-3 active:bg-primary/90"
+      >
+        <Text class="text-lg text-primary-foreground">Tap</Text>
+      </View>
+    </View>
+  );
+}

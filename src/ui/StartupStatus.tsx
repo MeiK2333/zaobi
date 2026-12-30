@@ -1,6 +1,15 @@
 import { Canvas, createAnimatedValue, effect, Text, token, View } from "nsh";
 
-export function StartupStatus(props: { label: string; step: number; total: number }) {
+export interface StartupStatusProps {
+  label: string;
+  step: number;
+  total: number;
+  error?: string | null;
+  onRetry?: () => void;
+  onSkip?: () => void;
+}
+
+export function StartupStatus(props: StartupStatusProps) {
   const start = -Math.PI / 2;
   const turn = 2 * Math.PI;
   const end = createAnimatedValue(start);
@@ -13,7 +22,6 @@ export function StartupStatus(props: { label: string; step: number; total: numbe
 
   return (
     <View class="w-full max-w-xs px-6 gap-4">
-      <Text class="text-center text-3xl font-semibold text-foreground">zaobi</Text>
       <View class="size-24 self-center items-center justify-center">
         <Canvas
           testID="startup-ring"
@@ -39,10 +47,38 @@ export function StartupStatus(props: { label: string; step: number; total: numbe
         />
         <Text class="text-lg font-semibold text-foreground">{`${percent()}%`}</Text>
       </View>
-      <View class="items-center gap-1">
+      <View class="items-center">
         <Text accessibilityLiveRegion="polite" class="text-base text-foreground">{props.label}</Text>
-        <Text class="text-sm text-muted-foreground">模拟启动 · {props.step} / {props.total}</Text>
       </View>
+      {props.error ? (
+        <View class="gap-3 pt-1">
+          <Text
+            testID="startup-error"
+            accessibilityLiveRegion="assertive"
+            class="text-center text-sm text-destructive"
+          >
+            {props.error}
+          </Text>
+          <View class="flex-row justify-center gap-3">
+            <View
+              testID="startup-retry"
+              onPress={props.onRetry}
+              role="button"
+              class="rounded-(--radius) bg-primary px-4 py-2 active:bg-primary/90"
+            >
+              <Text class="text-sm font-medium text-primary-foreground">重试</Text>
+            </View>
+            <View
+              testID="startup-skip"
+              onPress={props.onSkip}
+              role="button"
+              class="rounded-(--radius) bg-secondary px-4 py-2 active:bg-secondary/90"
+            >
+              <Text class="text-sm font-medium text-secondary-foreground">跳过</Text>
+            </View>
+          </View>
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -2,5 +2,10 @@
   "name": "zaobi",
   "id": "com.example.zaobi",
   "version": "1.0.0",
-  "build": 1
+  "build": 1,
+  "dependencies": {
+    "zaobi-native": {
+      "path": "ext/zaobi-native"
+    }
+  }
 }
