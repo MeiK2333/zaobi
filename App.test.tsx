@@ -2,6 +2,7 @@ import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
 import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
 import { createMangaCopySource } from "./src/sources/manga/mangacopy";
+import { createManhuaguiSource } from "./src/sources/manga/manhuagui";
 import { createPixivNovelSource } from "./src/sources/novel/pixivNovel";
 import type { HttpTransport } from "./src/sources/types";
 
@@ -630,4 +631,52 @@ test("Discover list preserves loaded items after entering DetailPage and pressin
   await app.press("id:discover-source-mock-slow");
   expect(app.texts()).not.toContain("Persistent Novel Title");
   expect(app.texts()).toContain("加载中");
+});
+
+test("Manhuagui source adapter parses rank, detail chapters, and LZString packed pages", async () => {
+  const mockTransport: HttpTransport = {
+    async fetch(req) {
+      if (req.url.includes("www.manhuagui.com/rank/")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: `<table><tr><td class="rank-title"><h5><a href="/comic/26172/">测试漫画柜</a></h5> [连载]</td><td><a href="/author/1182/">作者甲</a></td></tr></table>`,
+        };
+      }
+      if (req.url.includes("www.manhuagui.com/comic/26172/337333.html")) {
+        // Real LZString-compressed packed script from manhuagui.com
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: `window["\\x65\\x76\\x61\\x6c"](function(p,a,c,k,e,d){return p;}('E.x({"n":5,"l":"k","j":"5.2","i":g,"f":"4","d":["4.2.3","o.2.3"],"p":q,"r":7,"D":"/C/h/B/4/","A":1,"y":"","z":w,"v":0,"u":{"e":t,"m":"s"}}).6();',41,41,'D7BWAcHNgdwUwEbmABhQRmAJgGzoOxbDgBOcAkgHYCWALiGvqijswKzMAszAzMAGbUANnADOIAMaUAhgFs4wHj3xK+wCdQAmwJNQnBAFYaAs5QBiABQDKgSudAbdqAGJUBhcoCB9QGhygGVcdM+SARbmRQRpRAAs4bX5pIVEFEUpgWnAYADkAVUgAWXB0kgBhcBz0AE4UAH1pGD0AQWACQoAOfHR0XELgUSFiMgA3cm0lFR5uallIABFpWmkdIQB7CQBrEol9SjgAD1petsnaAFdxYOD+cFEYUE0hAE9RUBKALwQJTBPucAng4At0gAkgA=='['\\x73\\x70\\x6c\\x69\\x63']('\\x7c'),0,{}))`,
+        };
+      }
+      if (req.url.includes("www.manhuagui.com/comic/26172/")) {
+        return {
+          status: 200,
+          url: req.url,
+          headers: {},
+          bodyText: `<h1>测试漫画柜</h1><div class="hcover"><img src="//cf.mhgui.com/cpic/h/26172.jpg" /></div><div class="chapter-list"><a href="/comic/26172/337334.html" title="002">002</a><a href="/comic/26172/337333.html" title="001">001</a></div>`,
+        };
+      }
+      throw new Error(`unexpected URL: ${req.url}`);
+    },
+  };
+
+  const mhg = createManhuaguiSource(mockTransport);
+  const rank = await mhg.discover("manga", "popular");
+  expect(rank.items.length).toBe(1);
+  expect(rank.items[0].id).toBe("manhuagui:26172");
+
+  const detail = await mhg.getDetail("26172");
+  expect(detail.chapters!.length).toBe(2);
+  expect(detail.chapters![0].title).toBe("001");
+  expect(detail.chapters![1].title).toBe("002");
+
+  const pages = await mhg.getMangaPages!(detail.chapters![0].externalId);
+  expect(pages.length).toBe(2);
+  expect(pages[0].url.startsWith("https://i.hamreus.com/")).toBe(true);
+  expect(pages[0].referer).toBe("https://www.manhuagui.com/");
 });

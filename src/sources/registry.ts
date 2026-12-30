@@ -2,11 +2,13 @@ import { signal } from "nsh";
 import type { MediaKind } from "../core/types";
 import { createPixivSource } from "./illustration/pixiv";
 import { createMangaCopySource } from "./manga/mangacopy";
+import { createManhuaguiSource } from "./manga/manhuagui";
 import { createPixivNovelSource } from "./novel/pixivNovel";
 import type { SourceAdapter } from "./types";
 
 const BUILTIN_SOURCES: SourceAdapter[] = [
   createMangaCopySource(),
+  createManhuaguiSource(),
   createPixivSource(),
   createPixivNovelSource(),
 ];
