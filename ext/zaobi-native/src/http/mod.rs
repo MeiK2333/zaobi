@@ -25,6 +25,12 @@ const ECH_CONFIG_TTL: Duration = Duration::from_secs(60 * 60);
 const ECH_REFRESH_RETRY: Duration = Duration::from_secs(5 * 60);
 /// Cache per-host TLS fallback decisions for 10 minutes.
 const TLS_FALLBACK_TTL: Duration = Duration::from_secs(10 * 60);
+/// Default full browser User-Agent attached when a caller does not specify one.
+const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+fn has_user_agent(headers: &BTreeMap<String, String>) -> bool {
+    headers.keys().any(|k| k.eq_ignore_ascii_case("user-agent"))
+}
 
 /// Request payload passed from TSX to `Http.fetch`.
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -333,6 +339,10 @@ impl HttpClient {
         let response = self
             .send(&url, |client| {
                 let mut builder = client.request(method.clone(), url.as_str());
+                let custom_ua = req.headers.as_ref().is_some_and(has_user_agent);
+                if !custom_ua {
+                    builder = builder.header(reqwest::header::USER_AGENT, DEFAULT_USER_AGENT);
+                }
                 if let Some(headers) = &req.headers {
                     for (name, value) in headers {
                         builder = builder.header(name.as_str(), value.as_str());
@@ -414,6 +424,9 @@ impl HttpClient {
         let response = self
             .send(&url, |client| {
                 let mut builder = client.get(url.as_str());
+                if !has_user_agent(headers) {
+                    builder = builder.header(reqwest::header::USER_AGENT, DEFAULT_USER_AGENT);
+                }
                 for (name, value) in headers {
                     builder = builder.header(name.as_str(), value.as_str());
                 }

@@ -37,6 +37,9 @@ export interface SourceAdapter {
   getTagWorks?(tag: string, cursor?: string): Promise<PageResult<MediaItem>>;
 }
 
+export const DEFAULT_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
 export async function fetchJson<T>(
   transport: HttpTransport,
   url: string,
@@ -47,7 +50,7 @@ export async function fetchJson<T>(
     method: "GET",
     headers: {
       Accept: "application/json",
-      "User-Agent": "zaobi/1.0",
+      "User-Agent": DEFAULT_USER_AGENT,
       ...headers,
     },
     timeoutMs: 15_000,
