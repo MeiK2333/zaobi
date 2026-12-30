@@ -4,6 +4,8 @@
 //! `fetch` routed through DoH + ECH with CF CIDR pre-classification and
 //! 3-tier TLS fallback).
 
+mod db;
+mod downloads;
 mod ech;
 mod error;
 mod http;
@@ -14,6 +16,8 @@ use std::sync::OnceLock;
 
 use nsh_core::prelude::*;
 
+pub use db::{BackupImportResult, DownloadTaskRow, HistoryRow, HistoryWriteRequest, LibraryRow};
+pub use downloads::{DownloadAssetInput, DownloadEnqueueRequest};
 pub use ech::EchStatus;
 pub use http::{HttpFetchRequest, HttpFetchResponse};
 pub use image_cache::{
@@ -21,6 +25,8 @@ pub use image_cache::{
     ResolvedImage,
 };
 
+use db::Database;
+use downloads::DownloadManager;
 use error::{NativeError, Result};
 use http::HttpClient;
 use image_cache::ImageCacheManager;
@@ -30,7 +36,9 @@ fn native(registry: &mut Registry) {
     registry
         .module::<Ech>()
         .module::<Http>()
-        .module::<ImageCache>();
+        .module::<ImageCache>()
+        .module::<Db>()
+        .module::<Downloads>();
 }
 
 fn http_client() -> &'static HttpClient {
@@ -41,6 +49,20 @@ fn http_client() -> &'static HttpClient {
 fn image_cache() -> &'static ImageCacheManager {
     static CACHE: OnceLock<ImageCacheManager> = OnceLock::new();
     CACHE.get_or_init(ImageCacheManager::default)
+}
+
+fn database() -> Result<&'static Database> {
+    static DB: OnceLock<std::result::Result<Database, String>> = OnceLock::new();
+    let res = DB.get_or_init(|| Database::open_default().map_err(|error| error.to_string()));
+    match res {
+        Ok(db) => Ok(db),
+        Err(msg) => Err(NativeError::Unexpected(msg.clone())),
+    }
+}
+
+fn download_manager() -> &'static DownloadManager {
+    static MANAGER: OnceLock<DownloadManager> = OnceLock::new();
+    MANAGER.get_or_init(DownloadManager::default)
 }
 
 fn tokio_runtime() -> Result<&'static tokio::runtime::Runtime> {
@@ -174,5 +196,106 @@ impl ImageCache {
         req: ImageSaveRequest,
     ) -> std::result::Result<ImageSaveResult, JsError> {
         run_on_tokio(async move { image_cache().save_file(req).await }).await
+    }
+}
+
+/// SQLite-backed persistence for media metadata, library, history, settings, and JSON backups.
+#[module]
+pub struct Db;
+
+#[module]
+impl Db {
+    pub async fn upsert_media(item_json: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.upsert_media(&item_json) }).await
+    }
+
+    pub async fn get_media(id: String) -> std::result::Result<Option<String>, JsError> {
+        run_on_tokio(async move { database()?.get_media(&id) }).await
+    }
+
+    pub async fn add_to_library(
+        media_id: String,
+        category: Option<String>,
+    ) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.add_to_library(&media_id, category.as_deref()) }).await
+    }
+
+    pub async fn remove_from_library(media_id: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.remove_from_library(&media_id) }).await
+    }
+
+    pub async fn is_in_library(media_id: String) -> std::result::Result<bool, JsError> {
+        run_on_tokio(async move { database()?.is_in_library(&media_id) }).await
+    }
+
+    pub async fn list_library(kind: Option<String>) -> std::result::Result<Vec<LibraryRow>, JsError> {
+        run_on_tokio(async move { database()?.list_library(kind.as_deref()) }).await
+    }
+
+    pub async fn save_history(req: HistoryWriteRequest) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.save_history(req) }).await
+    }
+
+    pub async fn list_history(
+        kind: Option<String>,
+        limit: Option<u32>,
+    ) -> std::result::Result<Vec<HistoryRow>, JsError> {
+        run_on_tokio(async move { database()?.list_history(kind.as_deref(), limit) }).await
+    }
+
+    pub async fn remove_history(media_id: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.remove_history(&media_id) }).await
+    }
+
+    pub async fn clear_history() -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.clear_history() }).await
+    }
+
+    pub async fn get_setting(key: String) -> std::result::Result<Option<String>, JsError> {
+        run_on_tokio(async move { database()?.get_setting(&key) }).await
+    }
+
+    pub async fn set_setting(key: String, value_json: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.set_setting(&key, &value_json) }).await
+    }
+
+    pub async fn export_backup_json() -> std::result::Result<String, JsError> {
+        run_on_tokio(async move { database()?.export_backup_json() }).await
+    }
+
+    pub async fn import_backup_json(
+        backup_json: String,
+    ) -> std::result::Result<BackupImportResult, JsError> {
+        run_on_tokio(async move { database()?.import_backup_json(&backup_json) }).await
+    }
+}
+
+/// Offline download queue persisted in SQLite.
+#[module]
+pub struct Downloads;
+
+#[module]
+impl Downloads {
+    pub async fn enqueue(
+        req: DownloadEnqueueRequest,
+    ) -> std::result::Result<DownloadTaskRow, JsError> {
+        run_on_tokio(async move {
+            let db = database()?;
+            let runtime = tokio_runtime()?;
+            download_manager().enqueue(db, http_client(), runtime, req)
+        })
+        .await
+    }
+
+    pub async fn pause(id: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { download_manager().pause(database()?, &id) }).await
+    }
+
+    pub async fn remove(id: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { download_manager().remove(database()?, &id).await }).await
+    }
+
+    pub async fn list() -> std::result::Result<Vec<DownloadTaskRow>, JsError> {
+        run_on_tokio(async move { database()?.list_download_tasks() }).await
     }
 }

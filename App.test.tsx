@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { Ech, ImageCache } from "zaobi-native";
+import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
 
 const ZH_STAGES = [
   "正在初始化…",
@@ -228,6 +228,62 @@ test("native ImageCache bridge reports stats and clears cache", async () => {
   const after = await ImageCache.stats();
   expect(after.entryCount).toBe(0);
   expect(after.totalBytes).toBe(0);
+});
+
+test("native Db and Downloads bridges persist library, history, settings, and backup", async () => {
+  const mediaId = `test-source:item-${Date.now()}`;
+  const mediaJson = JSON.stringify({
+    id: mediaId,
+    sourceId: "test-source",
+    externalId: "item-1",
+    kind: "manga",
+    title: "SQLite Bridge Test",
+    coverUrl: "https://example.test/cover.png",
+    authors: [{ name: "Tester" }],
+    tags: [],
+    updatedAt: Date.now(),
+  });
+
+  await Db.upsertMedia(mediaJson);
+  expect(await Db.getMedia(mediaId)).toBe(mediaJson);
+
+  await Db.addToLibrary(mediaId, "default");
+  expect(await Db.isInLibrary(mediaId)).toBe(true);
+  const lib = await Db.listLibrary("manga");
+  expect(lib.some((row) => row.mediaId === mediaId)).toBe(true);
+
+  await Db.saveHistory({
+    mediaId,
+    chapterId: `${mediaId}:ch1`,
+    chapterTitle: "Ch. 1",
+    positionJson: JSON.stringify({ kind: "manga", page: 2, total: 12 }),
+    lastReadAt: Date.now(),
+  });
+  const history = await Db.listHistory("manga", 20);
+  expect(history.some((row) => row.mediaId === mediaId)).toBe(true);
+
+  await Db.setSetting("test_key", JSON.stringify({ ok: true }));
+  expect(await Db.getSetting("test_key")).toBe(JSON.stringify({ ok: true }));
+
+  const backup = await Db.exportBackupJson();
+  const imported = await Db.importBackupJson(backup);
+  expect(imported.mediaCount).toBeGreaterThanOrEqual(1);
+
+  const taskId = `dl-${Date.now()}`;
+  const task = await Downloads.enqueue({
+    id: taskId,
+    mediaId,
+    kind: "manga",
+    title: "Ch. 1",
+    assets: [],
+  });
+  expect(task.status).toBe("completed");
+  await Downloads.remove(taskId);
+
+  // Clean up test entries
+  await Db.removeFromLibrary(mediaId);
+  await Db.removeHistory(mediaId);
+  expect(await Db.isInLibrary(mediaId)).toBe(false);
 });
 
 for (const colorScheme of ["light", "dark"] as const) {

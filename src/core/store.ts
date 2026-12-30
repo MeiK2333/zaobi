@@ -1,0 +1,227 @@
+import { batch, signal } from "nsh";
+import {
+  Db,
+  Downloads,
+  type BackupImportResult,
+  type DownloadAssetInput,
+  type DownloadTaskRow,
+  type HistoryRow,
+  type LibraryRow,
+} from "./bridge";
+import {
+  DEFAULT_READER_SETTINGS,
+  type DownloadStatus,
+  type DownloadTask,
+  type LibraryEntry,
+  type MediaItem,
+  type MediaKind,
+  type ReadHistoryEntry,
+  type ReadPosition,
+  type ReaderSettings,
+} from "./types";
+
+const READER_SETTINGS_KEY = "reader_settings";
+
+const _library = signal<LibraryEntry[]>([]);
+const _history = signal<ReadHistoryEntry[]>([]);
+const _downloads = signal<DownloadTask[]>([]);
+const _readerSettings = signal<ReaderSettings>({ ...DEFAULT_READER_SETTINGS });
+const _loaded = signal(false);
+
+export function libraryEntries(): LibraryEntry[] {
+  return _library();
+}
+
+export function historyEntries(): ReadHistoryEntry[] {
+  return _history();
+}
+
+export function downloadTasks(): DownloadTask[] {
+  return _downloads();
+}
+
+export function readerSettings(): ReaderSettings {
+  return _readerSettings();
+}
+
+export function isStoreLoaded(): boolean {
+  return _loaded();
+}
+
+export function isMediaInLibrary(mediaId: string): boolean {
+  return _library().some((entry) => entry.mediaId === mediaId);
+}
+
+export function findHistoryForMedia(mediaId: string): ReadHistoryEntry | undefined {
+  return _history().find((entry) => entry.mediaId === mediaId);
+}
+
+function parseMediaJson(raw: string | null | undefined): MediaItem | undefined {
+  if (!raw) return undefined;
+  try {
+    return JSON.parse(raw) as MediaItem;
+  } catch {
+    return undefined;
+  }
+}
+
+function parsePositionJson(raw: string): ReadPosition {
+  try {
+    return JSON.parse(raw) as ReadPosition;
+  } catch {
+    return { kind: "manga", page: 0, total: 0 };
+  }
+}
+
+function mapLibraryRow(row: LibraryRow): LibraryEntry {
+  return {
+    mediaId: row.mediaId,
+    category: row.category,
+    addedAt: row.addedAt,
+    updatedAt: row.updatedAt,
+    item: parseMediaJson(row.mediaJson),
+  };
+}
+
+function mapHistoryRow(row: HistoryRow): ReadHistoryEntry {
+  return {
+    mediaId: row.mediaId,
+    chapterId: row.chapterId ?? undefined,
+    chapterTitle: row.chapterTitle ?? undefined,
+    position: parsePositionJson(row.positionJson),
+    lastReadAt: row.lastReadAt,
+    updatedAt: row.updatedAt,
+    item: parseMediaJson(row.mediaJson),
+  };
+}
+
+function mapDownloadRow(row: DownloadTaskRow): DownloadTask {
+  return {
+    id: row.id,
+    mediaId: row.mediaId,
+    kind: row.kind as MediaKind,
+    title: row.title,
+    status: row.status as DownloadStatus,
+    progress: row.progress,
+    total: row.total,
+    localDir: row.localDir ?? undefined,
+    errorMsg: row.errorMsg ?? undefined,
+    updatedAt: row.updatedAt,
+  };
+}
+
+export async function refreshStore(): Promise<void> {
+  const [libRows, histRows, dlRows, rawSettings] = await Promise.all([
+    Db.listLibrary(undefined),
+    Db.listHistory(undefined, 200),
+    Downloads.list(),
+    Db.getSetting(READER_SETTINGS_KEY),
+  ]);
+
+  let parsedSettings: ReaderSettings = { ...DEFAULT_READER_SETTINGS };
+  if (rawSettings) {
+    try {
+      parsedSettings = { ...DEFAULT_READER_SETTINGS, ...(JSON.parse(rawSettings) as Partial<ReaderSettings>) };
+    } catch {
+      // Keep defaults on corrupted JSON.
+    }
+  }
+
+  batch(() => {
+    _library.set(libRows.map(mapLibraryRow));
+    _history.set(histRows.map(mapHistoryRow));
+    _downloads.set(dlRows.map(mapDownloadRow));
+    _readerSettings.set(parsedSettings);
+    _loaded.set(true);
+  });
+}
+
+export async function cacheMediaItem(item: MediaItem): Promise<void> {
+  await Db.upsertMedia(JSON.stringify(item));
+}
+
+export async function toggleLibraryItem(item: MediaItem, category = "default"): Promise<boolean> {
+  await Db.upsertMedia(JSON.stringify(item));
+  const currentlySaved = isMediaInLibrary(item.id);
+  if (currentlySaved) {
+    await Db.removeFromLibrary(item.id);
+  } else {
+    await Db.addToLibrary(item.id, category);
+  }
+  const rows = await Db.listLibrary(undefined);
+  _library.set(rows.map(mapLibraryRow));
+  return !currentlySaved;
+}
+
+export async function recordReadHistory(params: {
+  item: MediaItem;
+  position: ReadPosition;
+  chapterId?: string;
+  chapterTitle?: string;
+}): Promise<void> {
+  await Db.upsertMedia(JSON.stringify(params.item));
+  await Db.saveHistory({
+    mediaId: params.item.id,
+    chapterId: params.chapterId ?? null,
+    chapterTitle: params.chapterTitle ?? null,
+    positionJson: JSON.stringify(params.position),
+    lastReadAt: Date.now(),
+  });
+  const rows = await Db.listHistory(undefined, 200);
+  _history.set(rows.map(mapHistoryRow));
+}
+
+export async function removeHistoryEntry(mediaId: string): Promise<void> {
+  await Db.removeHistory(mediaId);
+  _history.update((list) => list.filter((entry) => entry.mediaId !== mediaId));
+}
+
+export async function clearReadHistory(): Promise<void> {
+  await Db.clearHistory();
+  _history.set([]);
+}
+
+export async function updateReaderSettings(patch: Partial<ReaderSettings>): Promise<void> {
+  const next: ReaderSettings = { ..._readerSettings(), ...patch };
+  _readerSettings.set(next);
+  await Db.setSetting(READER_SETTINGS_KEY, JSON.stringify(next));
+}
+
+export async function enqueueDownloadTask(params: {
+  id: string;
+  mediaId: string;
+  kind: MediaKind;
+  title: string;
+  assets: DownloadAssetInput[];
+}): Promise<DownloadTask> {
+  const row = await Downloads.enqueue(params);
+  const rows = await Downloads.list();
+  _downloads.set(rows.map(mapDownloadRow));
+  return mapDownloadRow(row);
+}
+
+export async function pauseDownloadTask(id: string): Promise<void> {
+  await Downloads.pause(id);
+  const rows = await Downloads.list();
+  _downloads.set(rows.map(mapDownloadRow));
+}
+
+export async function removeDownloadTask(id: string): Promise<void> {
+  await Downloads.remove(id);
+  _downloads.update((list) => list.filter((task) => task.id !== id));
+}
+
+export async function refreshDownloadTasks(): Promise<void> {
+  const rows = await Downloads.list();
+  _downloads.set(rows.map(mapDownloadRow));
+}
+
+export async function exportBackupJson(): Promise<string> {
+  return Db.exportBackupJson();
+}
+
+export async function importBackupJson(rawJson: string): Promise<BackupImportResult> {
+  const result = await Db.importBackupJson(rawJson);
+  await refreshStore();
+  return result;
+}

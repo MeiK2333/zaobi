@@ -2,6 +2,7 @@ import { computed, signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
 import { loadSavedLocale } from "../core/i18n";
+import { refreshStore } from "../core/store";
 import { loadSavedAppearance } from "../core/theme";
 import { StartupStatus } from "../ui";
 import { AppShell } from "./AppShell";
@@ -92,6 +93,7 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
 
   void loadSavedLocale();
   void loadSavedAppearance();
+  void refreshStore().catch(() => undefined);
   void runStartup();
 
   return (

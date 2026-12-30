@@ -1,10 +1,18 @@
 import { platform } from "nsh";
 import { FileDialog } from "nsh/desktop";
 import {
+  Db,
+  Downloads,
   Ech,
   Http,
   ImageCache,
+  type BackupImportResult,
+  type DownloadAssetInput,
+  type DownloadEnqueueRequest,
+  type DownloadTaskRow,
   type EchStatus,
+  type HistoryRow,
+  type HistoryWriteRequest,
   type HttpFetchRequest,
   type HttpFetchResponse,
   type ImageCacheStats,
@@ -12,14 +20,23 @@ import {
   type ImageResolveRequest,
   type ImageSaveRequest,
   type ImageSaveResult,
+  type LibraryRow,
   type ResolvedImage,
 } from "zaobi-native";
 
 export {
+  Db,
+  Downloads,
   Ech,
   Http,
   ImageCache,
+  type BackupImportResult,
+  type DownloadAssetInput,
+  type DownloadEnqueueRequest,
+  type DownloadTaskRow,
   type EchStatus,
+  type HistoryRow,
+  type HistoryWriteRequest,
   type HttpFetchRequest,
   type HttpFetchResponse,
   type ImageCacheStats,
@@ -27,6 +44,7 @@ export {
   type ImageResolveRequest,
   type ImageSaveRequest,
   type ImageSaveResult,
+  type LibraryRow,
   type ResolvedImage,
 };
 
