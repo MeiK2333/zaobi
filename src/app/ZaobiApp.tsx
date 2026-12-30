@@ -2,6 +2,7 @@ import { computed, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { type EchStartupDriver, type EchStatus, nativeEchDriver } from "../core/bridge";
 import { loadSavedLocale } from "../core/i18n";
+import { loadSavedAppearance } from "../core/theme";
 import { Badge, Button, Gallery, StartupStatus } from "../ui";
 
 export const STARTUP_STAGE_KEYS = [
@@ -89,6 +90,7 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   }
 
   void loadSavedLocale();
+  void loadSavedAppearance();
   void runStartup();
 
   return (

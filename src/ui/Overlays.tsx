@@ -182,8 +182,8 @@ export function Dialog(props: DialogProps) {
       accessibilityLabel={props.title}
       accessibilityDescription={props.description}
       onOpenChange={props.onOpenChange}
-      backdropClass="bg-foreground/40 items-center justify-center p-6"
-      class="w-full max-w-md bg-popover border border-border rounded-2xl p-5 shadow-xl gap-4"
+      backdropClass="bg-foreground/40"
+      class="m-auto w-11/12 max-w-md bg-popover border border-border rounded-2xl p-5 shadow-xl gap-4"
     >
       <View class="gap-1">
         <Text class="text-lg font-semibold text-popover-foreground">{props.title}</Text>

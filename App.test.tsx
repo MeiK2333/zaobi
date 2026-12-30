@@ -129,9 +129,46 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("UI gallery");
     expect(app.texts()).toContain("Primary action");
 
+    // Live switch appearance
+    await app.press("id:gallery-theme-dark");
+    await app.press("id:gallery-theme-light");
+    await app.press("id:gallery-theme-system");
+
     await app.press("id:gallery-open-dialog");
     expect(app.texts()).toContain("Clear image cache?");
     await app.press("id:gallery-dialog-confirm");
+  });
+}
+
+test("follows Android-style zh-Hans-CN system locale", async () => {
+  const app = await open("./test/gallery.fixture.tsx", {
+    locale: "zh-Hans-CN",
+    localeSettings: { languages: ["zh-Hans-CN", "en-US"] },
+  });
+  expect(app.texts()).toContain("UI 组件库");
+  expect(app.texts()).toContain("跟随系统");
+});
+
+for (const viewport of [
+  { label: "mobile", width: 390, height: 844 },
+  { label: "desktop", width: 1024, height: 768 },
+] as const) {
+  test(`Dialog is centered horizontally and vertically (${viewport.label})`, async () => {
+    const app = await open("./test/gallery.fixture.tsx", {
+      width: viewport.width,
+      height: viewport.height,
+      locale: "zh-Hans-CN",
+    });
+    await app.press("id:gallery-open-dialog");
+    const descBox = app.layout("将释放本地缓存目录中的所有预览图，离线下载的章节不受影响。")!;
+    const confirmBox = app.layout("id:gallery-dialog-confirm")!;
+    expect(descBox).not.toBeNull();
+    expect(confirmBox).not.toBeNull();
+    expect(descBox.x).toBeGreaterThan(10);
+    expect(descBox.y).toBeGreaterThan(viewport.height * 0.3);
+    expect(confirmBox.y + confirmBox.height).toBeLessThan(viewport.height * 0.7);
+    const centerX = descBox.x + descBox.width / 2;
+    expect(Math.abs(centerX - viewport.width / 2)).toBeLessThanOrEqual(2);
   });
 }
 

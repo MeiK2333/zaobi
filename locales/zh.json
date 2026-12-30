@@ -38,11 +38,18 @@
     "zhCN": "简体中文",
     "en": "English"
   },
+  "appearance": {
+    "label": "外观",
+    "system": "跟随系统",
+    "light": "浅色",
+    "dark": "深色"
+  },
   "gallery": {
     "title": "UI 组件库",
     "subtitle": "zaobi 设计系统评审页",
     "section": {
       "language": "语言切换",
+      "appearance": "外观模式",
       "buttons": "按钮与图标按钮",
       "inputs": "输入与表单字段",
       "controls": "开关、复选框与选择器",

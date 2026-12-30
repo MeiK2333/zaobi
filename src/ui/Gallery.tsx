@@ -1,5 +1,6 @@
 import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
+import { appearancePreference, setAppearancePreference } from "../core/theme";
 import { Button, IconButton } from "./Button";
 import { Checkbox, Select, Switch } from "./Controls";
 import { Badge, Empty, ListItem, Separator, Skeleton, Spinner, Surface } from "./Display";
@@ -63,6 +64,29 @@ export function Gallery(props: GalleryProps = {}) {
               label={t("language.en")}
               pressed={localePreference() === "en"}
               onChange={() => void setLocalePreference("en")}
+            />
+          </ToggleGroup>
+        </Section>
+
+        <Section title={t("gallery.section.appearance")}>
+          <ToggleGroup accessibilityLabel={t("appearance.label")}>
+            <Toggle
+              testID="gallery-theme-system"
+              label={t("appearance.system")}
+              pressed={appearancePreference() === "system"}
+              onChange={() => void setAppearancePreference("system")}
+            />
+            <Toggle
+              testID="gallery-theme-light"
+              label={t("appearance.light")}
+              pressed={appearancePreference() === "light"}
+              onChange={() => void setAppearancePreference("light")}
+            />
+            <Toggle
+              testID="gallery-theme-dark"
+              label={t("appearance.dark")}
+              pressed={appearancePreference() === "dark"}
+              onChange={() => void setAppearancePreference("dark")}
             />
           </ToggleGroup>
         </Section>
