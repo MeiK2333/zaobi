@@ -118,9 +118,12 @@ export function parseCopyComic(record: CopyComicRecord): MediaItem {
 export function parseCopyDetailHtml(
   pathWord: string,
   html: string,
-): { item: MediaItem; aesKey: string } {
+): { item: MediaItem; aesKey: string; dnts: string } {
   const keyMatch = html.match(/var\s+(?:ccz|dio|ccy)\s*=\s*'([^']+)'/);
   const aesKey = keyMatch?.[1] ?? "";
+  const dntMatch =
+    html.match(/id="dnt"[^>]*value="([^"]+)"/) ?? html.match(/value="([^"]+)"[^>]*id="dnt"/);
+  const dnts = dntMatch?.[1] ?? "1";
 
   const titleMatch = html.match(/<h6[^>]*title="([^"]+)"/) ?? html.match(/<h6[^>]*>([^<]+)<\/h6>/);
   const title = titleMatch ? decodeHtmlEntities(titleMatch[1]) : pathWord;
@@ -161,6 +164,7 @@ export function parseCopyDetailHtml(
 
   return {
     aesKey,
+    dnts,
     item: {
       id: `mangacopy:${pathWord}`,
       sourceId: "mangacopy",
@@ -286,16 +290,16 @@ export function createMangaCopySource(transport: HttpTransport = nativeHttpTrans
 
       const encoded = encodeURIComponent(pathWord);
       const detailUrl = `${SITE_BASE}/comic/${encoded}`;
-      const [detailHtml, chaptersRaw] = await Promise.all([
-        fetchWebText(detailUrl),
-        fetchWebText(`${SITE_BASE}/comicdetail/${encoded}/chapters`, {
-          dnts: "1",
-          Referer: detailUrl,
-          Accept: "application/json",
-        }),
-      ]);
+      const detailHtml = await fetchWebText(detailUrl);
+      const { item, aesKey, dnts } = parseCopyDetailHtml(pathWord, detailHtml);
 
-      const { item, aesKey } = parseCopyDetailHtml(pathWord, detailHtml);
+      const chaptersRaw = await fetchWebText(`${SITE_BASE}/comicdetail/${encoded}/chapters`, {
+        dnts,
+        Referer: detailUrl,
+        Accept: "application/json, text/javascript, */*; q=0.01",
+        "X-Requested-With": "XMLHttpRequest",
+      });
+
       const envelope = JSON.parse(chaptersRaw) as CopyEnvelope<string>;
       if (envelope.code !== undefined && envelope.code !== 200) {
         throw new Error(envelope.message || `MangaCopy chapters error ${envelope.code}`);

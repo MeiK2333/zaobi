@@ -262,7 +262,16 @@ export function DetailPage(props: DetailPageProps) {
             </View>
           </View>
         ) : chapters().length === 0 ? (
-          <Empty icon="book-open" title={t("detail.noChapters")} description={detailItem().title} />
+          <Empty
+            icon="book-open"
+            title={t("detail.noChapters")}
+            description={detailItem().title}
+            action={
+              <Button variant="outline" onPress={() => void loadDetail()}>
+                {t("startup.action.retry")}
+              </Button>
+            }
+          />
         ) : (
           <View class="gap-2">
             <Text class="text-sm font-medium text-muted-foreground">
