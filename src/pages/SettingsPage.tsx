@@ -1,6 +1,7 @@
 import { platform, Scroll, signal, Text, View } from "nsh";
 import { exportBackup, importBackupFromFile, importBackupFromText } from "../core/backup";
 import { ImageCache, type EchStatus, type ImageCacheStats, type NetworkMode } from "../core/bridge";
+import { formatBytes } from "../core/format";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
 import {
   downloadTasks,
@@ -261,7 +262,7 @@ export function SettingsPage(props: SettingsPageProps) {
                 {stats()
                   ? t("settings.storage.imageCacheSummary", {
                       count: stats()!.entryCount,
-                      kb: Math.round(stats()!.totalBytes / 1024),
+                      size: formatBytes(stats()!.totalBytes),
                     })
                   : "—"}
               </Text>

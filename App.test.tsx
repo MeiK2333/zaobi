@@ -1,5 +1,6 @@
 import { expect, open, test } from "nsh/test";
 import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
+import { formatBytes } from "./src/core/format";
 import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
 import { createJmSource, normalizeJmId } from "./src/sources/manga/jm";
 import { createMangaCopySource } from "./src/sources/manga/mangacopy";
@@ -255,6 +256,22 @@ test("native ImageCache bridge reports stats and clears cache", async () => {
   const after = await ImageCache.stats();
   expect(after.entryCount).toBe(0);
   expect(after.totalBytes).toBe(0);
+});
+
+test("formatBytes picks a readable unit for the current value", () => {
+  expect(formatBytes(0)).toBe("0 B");
+  expect(formatBytes(-1)).toBe("0 B");
+  expect(formatBytes(Number.NaN)).toBe("0 B");
+  expect(formatBytes(512)).toBe("512 B");
+  expect(formatBytes(1023)).toBe("1023 B");
+  expect(formatBytes(1024)).toBe("1 KB");
+  expect(formatBytes(1536)).toBe("1.5 KB");
+  expect(formatBytes(1024 * 1024)).toBe("1 MB");
+  expect(formatBytes(5.5 * 1024 * 1024)).toBe("5.5 MB");
+  expect(formatBytes(1024 ** 3)).toBe("1 GB");
+  expect(formatBytes(1024 ** 4)).toBe("1 TB");
+  // Rounding near a unit boundary promotes to the next unit.
+  expect(formatBytes(1024 * 1024 - 1)).toBe("1 MB");
 });
 
 test("native Db and Downloads bridges persist library, history, settings, and backup", async () => {

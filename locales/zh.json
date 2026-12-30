@@ -143,7 +143,7 @@
     },
     "storage": {
       "imageCacheTitle": "图片磁盘缓存",
-      "imageCacheSummary": "%{count} 张 · %{kb} KB",
+      "imageCacheSummary": "%{count} 张 · %{size}",
       "clearCache": "清空缓存…",
       "clearDialogTitle": "清空图片缓存？",
       "clearDialogDescription": "将删除本地缓存目录中的所有预览图与页面缓存，书架、历史和离线下载不受影响。",
@@ -196,7 +196,7 @@
       "clearCache": "清空缓存",
       "saveImage": "另存为…",
       "statsTitle": "磁盘缓存统计",
-      "statsSummary": "%{count} 张 · %{kb} KB",
+      "statsSummary": "%{count} 张 · %{size}",
       "statusHit": "命中磁盘缓存",
       "statusMiss": "已下载并缓存",
       "loadedPixels": "原生解码尺寸：%{width} × %{height} px",

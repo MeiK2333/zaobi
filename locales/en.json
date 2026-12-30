@@ -143,7 +143,7 @@
     },
     "storage": {
       "imageCacheTitle": "Disk image cache",
-      "imageCacheSummary": "%{count} files · %{kb} KB",
+      "imageCacheSummary": "%{count} files · %{size}",
       "clearCache": "Clear cache…",
       "clearDialogTitle": "Clear image cache?",
       "clearDialogDescription": "Removes cached previews and pages from disk. Your library, history, and offline downloads are kept.",
@@ -196,7 +196,7 @@
       "clearCache": "Clear cache",
       "saveImage": "Save as…",
       "statsTitle": "Disk cache stats",
-      "statsSummary": "%{count} files · %{kb} KB",
+      "statsSummary": "%{count} files · %{size}",
       "statusHit": "Disk cache hit",
       "statusMiss": "Downloaded & cached",
       "loadedPixels": "Native decoded size: %{width} × %{height} px",

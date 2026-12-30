@@ -6,6 +6,7 @@ import {
   type ImageCacheStats,
   type ResolvedImage,
 } from "../core/bridge";
+import { formatBytes } from "../core/format";
 import { t } from "../core/i18n";
 import {
   Badge,
@@ -227,7 +228,7 @@ function CacheSpikePanel(props: { initialImage?: ResolvedImage }) {
             {stats()
               ? t("spike.cache.statsSummary", {
                   count: stats()!.entryCount,
-                  kb: Math.round(stats()!.totalBytes / 1024),
+                  size: formatBytes(stats()!.totalBytes),
                 })
               : "—"}
           </Text>
@@ -288,7 +289,7 @@ function CacheSpikePanel(props: { initialImage?: ResolvedImage }) {
                 : t("spike.cache.loadPending")}
             </Text>
             <Text class="text-xs text-muted-foreground tabular-nums">
-              {`${resolved()!.mimeType} · ${resolved()!.width} × ${resolved()!.height} · ${Math.round(resolved()!.byteSize / 1024)} KB`}
+              {`${resolved()!.mimeType} · ${resolved()!.width} × ${resolved()!.height} · ${formatBytes(resolved()!.byteSize)}`}
             </Text>
           </Surface>
         ) : (
