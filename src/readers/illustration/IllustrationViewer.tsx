@@ -124,14 +124,18 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
           class="w-full items-center justify-center p-4"
           style={{ minHeight: Math.max(320, windowSize().height) }}
         >
-          <CachedImage
-            url={activeUrl()}
-            referer={currentAsset()?.referer ?? props.item.coverReferer}
-            class="w-full max-w-5xl rounded-md"
+          <View
+            class="w-full max-w-5xl rounded-md overflow-hidden"
             style={{ height: Math.max(280, windowSize().height - 32) }}
-            objectFit="contain"
-            onResolved={(info) => currentResolved.set(info)}
-          />
+          >
+            <CachedImage
+              url={activeUrl()}
+              referer={currentAsset()?.referer ?? props.item.coverReferer}
+              class="w-full h-full"
+              objectFit="contain"
+              onResolved={(info) => currentResolved.set(info)}
+            />
+          </View>
         </View>
       </Scroll>
 
