@@ -3,7 +3,7 @@ import { localePreference, setLocalePreference, t } from "../core/i18n";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
 import { Button, IconButton } from "./Button";
 import { Checkbox, Select, Switch } from "./Controls";
-import { Badge, Empty, ListItem, PageContainer, PageHeading, Separator, Skeleton, Spinner, Surface } from "./Display";
+import { Badge, Empty, ListItem, PageContainer, PageHeading, Separator, Skeleton, SortableListItem, Spinner, Surface } from "./Display";
 import { Field, Input, Textarea } from "./Input";
 import { Dialog, Menu, MenuItem, MenuSeparator, Popover, Sheet, Submenu, Toast, Tooltip } from "./Overlays";
 import { Tab, Tabs, Toggle, ToggleGroup } from "./Tabs";
@@ -290,6 +290,7 @@ export function Gallery(props: GalleryProps = {}) {
             title={t("gallery.overlay.toastTitle")}
             description={t("gallery.overlay.toastDescription")}
             tone="success"
+            action={{ label: t("home.undo"), onPress: () => undefined }}
           />
         </Section>
 
@@ -323,6 +324,20 @@ export function Gallery(props: GalleryProps = {}) {
               subtitle={t("gallery.display.sampleIllustrationSubtitle")}
               trailingText={t("gallery.display.cachedTag")}
               onPress={() => undefined}
+            />
+            <SortableListItem
+              itemId="gallery-sample"
+              dragGroup="gallery"
+              leadingIcon="image"
+              title="Pixiv"
+              subtitle={t("media.illustration")}
+              endAction={
+                <>
+                  <IconButton icon="arrow-up" size="sm" accessibilityLabel={t("home.moveUp", { name: "Pixiv" })} />
+                  <IconButton icon="arrow-down" size="sm" accessibilityLabel={t("home.moveDown", { name: "Pixiv" })} />
+                  <Switch checked accessibilityLabel={t("home.toggleVisibility", { name: "Pixiv" })} />
+                </>
+              }
             />
           </View>
           <Separator />

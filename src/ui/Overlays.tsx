@@ -11,6 +11,7 @@ import {
   Toast as BaseToast,
   Tooltip as BaseTooltip,
 } from "nsh/base";
+import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 
 export const AlertDialog = BaseAlertDialog;
@@ -242,10 +243,18 @@ export function Sheet(props: SheetProps) {
 
 export type ToastTone = "neutral" | "success" | "warning" | "destructive";
 
+export interface ToastAction {
+  label: string;
+  testID?: string;
+  onPress: () => void;
+}
+
 export interface ToastProps {
   title: string;
   description?: string;
   tone?: ToastTone;
+  action?: ToastAction;
+  testID?: string;
   onDismissRequest?: () => void;
 }
 
@@ -277,21 +286,30 @@ export function Toast(props: ToastProps) {
 
   return (
     <BaseToast
+      testID={props.testID}
       accessibilityLabel={props.description ? `${props.title}：${props.description}` : props.title}
       onDismissRequest={props.onDismissRequest}
-      class="flex-row items-start gap-2.5 bg-popover border border-border rounded-xl px-4 py-3 shadow-lg transition-opacity duration-200 motion-reduce:transition-none"
+      class="flex-row items-center gap-2.5 bg-popover border border-border rounded-xl px-4 py-3 shadow-lg transition-opacity duration-200 motion-reduce:transition-none"
       startingClass="opacity-0"
       endingClass="opacity-0 duration-120"
     >
-      <View class="pt-0.5">
-        <Icon name={iconName()} size="sm" tone={iconTone()} />
-      </View>
-      <View class="flex-1 gap-0.5">
+      <Icon name={iconName()} size="sm" tone={iconTone()} />
+      <View class="flex-1 min-w-0 gap-0.5">
         <Text class="text-sm font-medium text-popover-foreground">{props.title}</Text>
         {props.description ? (
           <Text class="text-xs text-muted-foreground">{props.description}</Text>
         ) : null}
       </View>
+      {props.action ? (
+        <Button
+          testID={props.action.testID}
+          variant="outline"
+          size="sm"
+          onPress={props.action.onPress}
+        >
+          {props.action.label}
+        </Button>
+      ) : null}
     </BaseToast>
   );
 }

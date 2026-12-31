@@ -12,9 +12,11 @@ import {
   type LibraryRow,
 } from "./bridge";
 import {
+  DEFAULT_HOME_SITE_PREFERENCES,
   DEFAULT_READER_SETTINGS,
   type DownloadStatus,
   type DownloadTask,
+  type HomeSitePreferences,
   type LibraryEntry,
   type MangaPreferences,
   type MediaItem,
@@ -25,6 +27,7 @@ import {
 } from "./types";
 
 const READER_SETTINGS_KEY = "reader_settings";
+const HOME_SITE_PREFERENCES_KEY = "home_site_preferences";
 const IMAGE_CACHE_LIMIT_KEY = "image_cache_limit_bytes";
 const SITE_CONCURRENCY_LIMIT_KEY = "http_max_concurrent_per_site";
 
@@ -52,6 +55,10 @@ const _library = signal<LibraryEntry[]>([]);
 const _history = signal<ReadHistoryEntry[]>([]);
 const _downloads = signal<DownloadTask[]>([]);
 const _readerSettings = signal<ReaderSettings>({ ...DEFAULT_READER_SETTINGS });
+const _homeSitePreferences = signal<HomeSitePreferences>({
+  order: [...DEFAULT_HOME_SITE_PREFERENCES.order],
+  hidden: [...DEFAULT_HOME_SITE_PREFERENCES.hidden],
+});
 const _imageCacheLimit = signal<number>(DEFAULT_IMAGE_CACHE_LIMIT);
 const _siteConcurrencyLimit = signal<number>(DEFAULT_SITE_CONCURRENCY);
 const _loaded = signal(false);
@@ -70,6 +77,10 @@ export function downloadTasks(): DownloadTask[] {
 
 export function readerSettings(): ReaderSettings {
   return _readerSettings();
+}
+
+export function homeSitePreferences(): HomeSitePreferences {
+  return _homeSitePreferences();
 }
 
 /** Existing backups encode the single-page direction in mangaMode. */
@@ -187,6 +198,37 @@ function mapDownloadRow(row: DownloadTaskRow): DownloadTask {
   };
 }
 
+function normalizeStringList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of raw) {
+    if (typeof item === "string" && item.length > 0 && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  return out;
+}
+
+function parseHomeSitePreferences(raw: string | null | undefined): HomeSitePreferences {
+  if (!raw) return { order: [], hidden: [] };
+  try {
+    const parsed = JSON.parse(raw) as Partial<HomeSitePreferences>;
+    return {
+      order: normalizeStringList(parsed.order),
+      hidden: normalizeStringList(parsed.hidden),
+    };
+  } catch {
+    return { order: [], hidden: [] };
+  }
+}
+
+export async function loadHomeSitePreferences(): Promise<void> {
+  const raw = await Db.getSetting(HOME_SITE_PREFERENCES_KEY);
+  _homeSitePreferences.set(parseHomeSitePreferences(raw));
+}
+
 /** Startup can wait for reading preferences without waiting for the library and history. */
 export async function loadReaderSettings(): Promise<void> {
   const raw = await Db.getSetting(READER_SETTINGS_KEY);
@@ -201,7 +243,10 @@ export async function loadReaderSettings(): Promise<void> {
   _readerSettings.set(settings);
 }
 
-export async function refreshStore(settingsReady = loadReaderSettings()): Promise<void> {
+export async function refreshStore(
+  settingsReady = loadReaderSettings(),
+  homeSitePrefsReady = loadHomeSitePreferences(),
+): Promise<void> {
   const [libRows, histRows, dlRows, rawCacheLimit, rawSiteConcurrency] =
     await Promise.all([
       Db.listLibrary(undefined),
@@ -210,6 +255,7 @@ export async function refreshStore(settingsReady = loadReaderSettings()): Promis
       Db.getSetting(IMAGE_CACHE_LIMIT_KEY),
       Db.getSetting(SITE_CONCURRENCY_LIMIT_KEY),
       settingsReady,
+      homeSitePrefsReady,
     ]);
 
   const cacheLimit =
@@ -303,6 +349,32 @@ export async function removeHistoryEntry(mediaId: string): Promise<void> {
 export async function clearReadHistory(): Promise<void> {
   await Db.clearHistory();
   _history.set([]);
+}
+
+// Serialize writes so rapid drags, taps, or reset+undo cannot finish out of order.
+let homeSitePrefsWrite = Promise.resolve();
+
+export async function saveHomeSitePreferences(next: HomeSitePreferences): Promise<void> {
+  const normalized: HomeSitePreferences = {
+    order: normalizeStringList(next.order),
+    hidden: normalizeStringList(next.hidden),
+  };
+  _homeSitePreferences.set(normalized);
+  const write = homeSitePrefsWrite.then(() =>
+    Db.setSetting(HOME_SITE_PREFERENCES_KEY, JSON.stringify(normalized)),
+  );
+  homeSitePrefsWrite = write.catch(() => undefined);
+  await write;
+}
+
+export async function resetHomeSitePreferences(): Promise<HomeSitePreferences> {
+  const current = _homeSitePreferences();
+  const snapshot: HomeSitePreferences = {
+    order: [...current.order],
+    hidden: [...current.hidden],
+  };
+  await saveHomeSitePreferences({ order: [], hidden: [] });
+  return snapshot;
 }
 
 // A hint and a work's initial preferences can be saved on the same turn.

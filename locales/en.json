@@ -58,6 +58,16 @@
     "openGallery": "UI gallery",
     "openSpike": "Image pipeline spike"
   },
+  "home": {
+    "edit": "Edit",
+    "editHint": "Drag or use the arrow buttons to reorder, or toggle switches to hide platforms from Home",
+    "reset": "Reset",
+    "resetToast": "Restored default platform order and visibility",
+    "undo": "Undo",
+    "moveUp": "Move %{name} up",
+    "moveDown": "Move %{name} down",
+    "toggleVisibility": "Show %{name} on Home"
+  },
   "adultContent": {
     "title": "Adult content confirmation required",
     "description": "%{source} says this work may contain adult content. After you confirm, it opens without asking again for the rest of this session.",

@@ -181,3 +181,15 @@ export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   novelSingleColumn: false,
   novelTheme: "system",
 };
+
+export interface HomeSitePreferences {
+  /** Saved site IDs in user-preferred order; unknown IDs are ignored on read. */
+  order: string[];
+  /** Hidden site IDs excluded from the normal Home grid; at least one site remains visible. */
+  hidden: string[];
+}
+
+export const DEFAULT_HOME_SITE_PREFERENCES: HomeSitePreferences = {
+  order: [],
+  hidden: [],
+};

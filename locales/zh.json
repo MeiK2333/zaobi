@@ -58,6 +58,16 @@
     "openGallery": "UI 组件库",
     "openSpike": "图片管线验证"
   },
+  "home": {
+    "edit": "编辑",
+    "editHint": "拖动或使用上下按钮调整顺序，关闭开关可在首页隐藏平台",
+    "reset": "恢复默认",
+    "resetToast": "已恢复默认平台顺序与显示",
+    "undo": "撤销",
+    "moveUp": "上移 %{name}",
+    "moveDown": "下移 %{name}",
+    "toggleVisibility": "在首页显示 %{name}"
+  },
   "adultContent": {
     "title": "需要确认成人内容",
     "description": "%{source} 提示这部作品可能包含成人内容。确认后，本次运行期间将直接打开此作品。",

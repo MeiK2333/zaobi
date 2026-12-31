@@ -9,6 +9,7 @@ import {
   type JSX,
   platform,
   reduceMotion,
+  signal,
   Text,
   token,
   View,
@@ -342,6 +343,144 @@ export function ListItem(props: ListItemProps) {
     >
       {content}
       {props.endAction ? <View class="flex-row items-center gap-1.5">{props.endAction}</View> : null}
+    </View>
+  );
+}
+
+export interface SortableDropEvent {
+  draggedId: string;
+  targetId: string;
+  position: "before" | "after";
+}
+
+export interface SortableListItemProps {
+  /** Stable domain ID carried in the drag payload. */
+  itemId: string;
+  /** Namespace ensuring only items from the same list accept each other. */
+  dragGroup: string;
+  title: string;
+  subtitle?: string;
+  leadingImage?: ImageAsset;
+  leadingIcon?: IconName;
+  /** De-emphasizes content (e.g. hidden items) while keeping trailing controls clear. */
+  dimmed?: boolean;
+  /** Trailing interactive controls (e.g. move up/down buttons and visibility switch). */
+  endAction?: JSX.Element;
+  testID?: string;
+  class?: string;
+  onDropItem?: (event: SortableDropEvent) => void;
+}
+
+interface SortableDragPayload {
+  group: string;
+  id: string;
+}
+
+function isMatchingDragPayload(value: unknown, group: string, selfId: string): value is SortableDragPayload {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<SortableDragPayload>;
+  return candidate.group === group && typeof candidate.id === "string" && candidate.id !== selfId;
+}
+
+/** Single-column sortable row with native drag-and-drop and zero-shift insertion indicator. */
+export function SortableListItem(props: SortableListItemProps) {
+  const dropPosition = signal<"before" | "after" | null>(null);
+  const rowHeight = platform.desktop ? "min-h-12 px-3 py-2" : "min-h-14 px-3.5 py-2.5";
+
+  const preview = (
+    <View class="flex-row items-center gap-2.5 bg-popover border border-primary/40 rounded-xl px-3 py-2 shadow-lg">
+      <Icon name="grip-vertical" size="sm" tone="muted" />
+      {props.leadingImage ? (
+        <View class="size-7 rounded-lg bg-accent overflow-hidden">
+          <Image
+            src={props.leadingImage}
+            fadeDuration={0}
+            class="w-full h-full"
+            style={{ objectFit: "contain" }}
+            accessibilityElementsHidden
+          />
+        </View>
+      ) : props.leadingIcon ? (
+        <View class="size-7 rounded-lg bg-accent items-center justify-center">
+          <Icon name={props.leadingIcon} size="sm" tone="primary" />
+        </View>
+      ) : null}
+      <Text class="text-sm font-semibold text-popover-foreground">{props.title}</Text>
+    </View>
+  );
+
+  return (
+    <View
+      testID={props.testID}
+      class={`w-full gap-1 ${props.class ?? ""}`}
+      canDrop={(value) => isMatchingDragPayload(value, props.dragGroup, props.itemId)}
+      onDragOver={(e) => dropPosition.set(e.y < e.height / 2 ? "before" : "after")}
+      onDragLeave={() => dropPosition.set(null)}
+      onDrop={(e) => {
+        const position = e.y < e.height / 2 ? "before" : "after";
+        dropPosition.set(null);
+        if (isMatchingDragPayload(e.value, props.dragGroup, props.itemId)) {
+          props.onDropItem?.({ draggedId: e.value.id, targetId: props.itemId, position });
+        }
+      }}
+    >
+      <View
+        accessibilityElementsHidden
+        class={
+          dropPosition() === "before"
+            ? "h-0.5 w-full rounded-full bg-primary transition-colors duration-120 motion-reduce:transition-none"
+            : "h-0.5 w-full rounded-full bg-transparent transition-colors duration-120 motion-reduce:transition-none"
+        }
+      />
+      <View
+        class={`flex-row items-center gap-2.5 bg-card border border-border rounded-xl ${rowHeight}`}
+      >
+        <View
+          dragValue={{ group: props.dragGroup, id: props.itemId }}
+          dragPreview={preview}
+          class={[
+            "flex-1 flex-row items-center gap-3 min-w-0 transition-opacity duration-150 motion-reduce:transition-none",
+            "data-dragging:opacity-40",
+            props.dimmed ? "opacity-50" : "",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+        >
+          <View class="size-6 items-center justify-center">
+            <Icon name="grip-vertical" size="sm" tone="muted" />
+          </View>
+          {props.leadingImage ? (
+            <View class="size-9 rounded-lg bg-accent overflow-hidden">
+              <Image
+                src={props.leadingImage}
+                fadeDuration={0}
+                class="w-full h-full"
+                style={{ objectFit: "contain" }}
+                accessibilityElementsHidden
+              />
+            </View>
+          ) : props.leadingIcon ? (
+            <View class="size-9 rounded-lg bg-accent items-center justify-center">
+              <Icon name={props.leadingIcon} size="md" tone="primary" />
+            </View>
+          ) : null}
+          <View class="flex-1 min-w-0 gap-0.5">
+            <Text class="text-sm font-semibold text-foreground line-clamp-1">{props.title}</Text>
+            {props.subtitle ? (
+              <Text class="text-xs text-muted-foreground line-clamp-1">{props.subtitle}</Text>
+            ) : null}
+          </View>
+        </View>
+        {props.endAction ? <View class="flex-row items-center gap-1">{props.endAction}</View> : null}
+      </View>
+      <View
+        accessibilityElementsHidden
+        class={
+          dropPosition() === "after"
+            ? "h-0.5 w-full rounded-full bg-primary transition-colors duration-120 motion-reduce:transition-none"
+            : "h-0.5 w-full rounded-full bg-transparent transition-colors duration-120 motion-reduce:transition-none"
+        }
+      />
     </View>
   );
 }
