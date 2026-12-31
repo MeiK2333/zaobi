@@ -37,7 +37,7 @@ type ShellRoute =
   | { kind: "spike" }
   | { kind: "detail"; item: MediaItem }
   | { kind: "authorTag"; sourceId: string; mode: "author" | "tag"; target: NamedRef }
-  | { kind: "mangaReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number; initialPage?: number }
+  | { kind: "mangaReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number; initialPage?: number; initialFraction?: number }
   | { kind: "novelReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number }
   | { kind: "illustrationViewer"; item: MediaItem; images: ImageAsset[]; initialIndex: number };
 
@@ -183,8 +183,8 @@ export function AppShell(props: AppShellProps) {
           <DetailPage
             item={route.item}
             onBack={popRoute}
-            onOpenMangaReader={(item, chapters, chapterIndex, initialPage) =>
-              pushRoute({ kind: "mangaReader", item, chapters, chapterIndex, initialPage })
+            onOpenMangaReader={(item, chapters, chapterIndex, initialPage, initialFraction) =>
+              pushRoute({ kind: "mangaReader", item, chapters, chapterIndex, initialPage, initialFraction })
             }
             onOpenIllustrationViewer={(item, images, initialIndex) =>
               pushRoute({ kind: "illustrationViewer", item, images, initialIndex })
@@ -217,6 +217,7 @@ export function AppShell(props: AppShellProps) {
             chapters={route.chapters}
             initialChapterIndex={route.chapterIndex}
             initialPage={route.initialPage}
+            initialFraction={route.initialFraction}
             onClose={popRoute}
           />
         );

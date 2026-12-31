@@ -583,22 +583,78 @@ test("MangaCopy and Pixiv source adapters parse responses via injected transport
   expect(detail.images![0].originalUrl).toBe("https://i.pximg.net/img-original/123456_p0.png");
 });
 
+test("MangaReader floats controls over the strip without changing its position", async () => {
+  const app = await open("./test/readers.fixture.tsx", {
+    platform: "ios", width: 390, height: 844, locale: "zh-CN", clock: {},
+  });
+  const strip = "id:manga-webtoon-list";
+  await app.scroll(strip, 300);
+  const before = app.layout("id:manga-strip-0")!;
+  await app.press(strip, { position: { x: 18, y: 400 } });
+  await app.clock!.runFor(260);
+  expect(app.texts()).toContain("Demo Manga");
+  const after = app.layout("id:manga-strip-0")!;
+  expect(after.y).toBe(before.y);
+  expect(after.width).toBe(before.width);
+  await app.drag(strip, { y: -200 });
+  expect(app.texts()).not.toContain("Demo Manga");
+  await app.keyboard.press("m");
+  await app.press("role:button[返回]");
+  await Db.removeHistory("mangadex:demo-1");
+});
+
+test("MangaReader crosses chapters both ways and retries at the failed chapter", async () => {
+  const app = await open("./test/readers.fixture.tsx", {
+    platform: "android", width: 390, height: 844, locale: "zh-CN", clock: {},
+  });
+  await app.keyboard.press("m");
+  await app.press("role:button[设置]");
+  await app.press("id:manga-mode-single");
+  await app.press("role:button[完成]");
+  await app.press("role:button[下一章]");
+  await app.keyboard.press("ArrowLeft");
+  await app.keyboard.press("m");
+  expect(app.texts()).toContain("4 / 4");
+  await app.press("role:button[下一页]");
+  await app.keyboard.press("m");
+  expect(app.texts()).toContain("1 / 2");
+  await app.press("role:button[下一章]");
+  await app.press("role:button[重试]");
+  await app.keyboard.press("m");
+  expect(app.texts()).toContain("1 / 1");
+  await app.press("role:button[返回]");
+  await Db.removeHistory("mangadex:demo-1");
+});
+
 test("MangaReader and IllustrationViewer support mode switching and navigation", async () => {
   const app = await open("./test/readers.fixture.tsx", {
     width: 1024,
     height: 768,
     locale: "zh-CN",
+    clock: {},
   });
 
+  expect(app.texts()).not.toContain("Demo Manga");
+  await app.keyboard.press("m");
   expect(app.texts()).toContain("Demo Manga");
   expect(app.texts()).toContain("1 / 4");
 
-  await app.press("id:manga-mode-ltr");
+  await app.press("id:manga-settings");
+  await app.press("id:manga-mode-single");
+  await app.press("id:manga-settings-done");
   await app.press("id:manga-next-page");
+  expect(app.texts()).not.toContain("Demo Manga");
+  await app.keyboard.press("m");
   expect(app.texts()).toContain("2 / 4");
 
+  await app.press("id:manga-settings");
   await app.press("id:manga-mode-double");
+  await app.press("id:manga-settings-done");
+  await app.keyboard.press("ArrowRight");
+  await app.keyboard.press("m");
+  expect(app.texts()).toContain("3 / 4");
   await app.press("id:manga-prev-page");
+  await app.keyboard.press("m");
   expect(app.texts()).toContain("1 / 4");
 
   // Switch fixture to IllustrationViewer via Back button

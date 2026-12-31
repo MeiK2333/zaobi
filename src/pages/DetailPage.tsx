@@ -20,7 +20,9 @@ import { Badge, Button, Empty, ListItem, Separator, Spinner, Surface } from "../
 export interface DetailPageProps {
   item: MediaItem;
   onBack: () => void;
-  onOpenMangaReader: (item: MediaItem, chapters: Chapter[], chapterIndex: number, initialPage?: number) => void;
+  onOpenMangaReader: (
+    item: MediaItem, chapters: Chapter[], chapterIndex: number, initialPage?: number, initialFraction?: number,
+  ) => void;
   onOpenIllustrationViewer: (item: MediaItem, images: ImageAsset[], initialIndex: number) => void;
   onOpenNovelReader?: (item: MediaItem, chapters: Chapter[], chapterIndex: number) => void;
   onOpenAuthor: (sourceId: string, author: NamedRef) => void;
@@ -145,8 +147,11 @@ export function DetailPage(props: DetailPageProps) {
       props.onOpenNovelReader(item, list, chIdx);
       return;
     }
-    const page = history?.position.kind === "manga" ? history.position.page : 0;
-    props.onOpenMangaReader(item, list, chIdx, page);
+    const resume = history?.position.kind === "manga" && (!history.chapterId || history.chapterId === list[chIdx].id)
+      ? history.position : undefined;
+    const fraction = resume?.fraction ?? 0;
+    props.onOpenMangaReader(item, list, chIdx, resume?.page ?? 0,
+      Number.isFinite(fraction) ? Math.max(0, Math.min(fraction, 1)) : 0);
   }
 
   const saved = () => isMediaInLibrary(detailItem().id);

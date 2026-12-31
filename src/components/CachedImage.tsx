@@ -1,4 +1,4 @@
-import { effect, Image, resource, signal, Text, View } from "nsh";
+import { effect, Image, resource, signal, Text, untracked, View } from "nsh";
 import {
   clearResolvedImageCache,
   deleteCachedResolvedImage,
@@ -20,7 +20,12 @@ export interface CachedImageProps {
   class?: string;
   objectFit?: "cover" | "contain";
   testID?: string;
+  accessibilityLabel?: string;
   onResolved?: (resolved: ResolvedImage) => void;
+  /** Called after decode, including pixel dimensions for local images. */
+  onLoad?: (resolved: ResolvedImage) => void;
+  /** The caller owns loading, error and retry UI instead of automatic decode retry. */
+  onFailure?: () => void;
 }
 
 interface ResolvedEntry {
@@ -96,6 +101,9 @@ export function CachedImage(props: CachedImageProps) {
 
   effect(() => {
     const info = activeImage();
+    if (!info && isEnabled() && imageResource.error() && props.onFailure) {
+      untracked(props.onFailure);
+    }
     if (info && info.fileUrl !== lastNotifiedFileUrl) {
       lastNotifiedFileUrl = info.fileUrl;
       if (props.onResolved) {
@@ -107,6 +115,11 @@ export function CachedImage(props: CachedImageProps) {
 
   const handleImageError = () => {
     const url = targetUrl();
+    if (props.onFailure) {
+      deleteCachedResolvedImage(url);
+      props.onFailure();
+      return;
+    }
     if (!url || isDirectImageUrl(url)) return;
     if (deleteCachedResolvedImage(url) && !retriedUrls.has(url)) {
       retriedUrls.add(url);
@@ -120,12 +133,17 @@ export function CachedImage(props: CachedImageProps) {
       {activeImage() ? (
         <Image
           src={activeImage()!.fileUrl}
+          accessibilityLabel={props.accessibilityLabel}
           fadeDuration={0}
           class="w-full h-full"
           style={{ objectFit: props.objectFit ?? "cover" }}
           onError={handleImageError}
+          onLoad={({ size }) => {
+            const info = activeImage();
+            if (info && props.onLoad) props.onLoad({ ...info, ...size });
+          }}
         />
-      ) : isEnabled() && imageResource.error() ? (
+      ) : props.onFailure ? null : isEnabled() && imageResource.error() ? (
         <View class="flex-1 w-full h-full items-center justify-center gap-1 p-2">
           <Icon name="image" size="md" tone="muted" />
           <Text class="text-xs text-muted-foreground">—</Text>

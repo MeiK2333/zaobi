@@ -16,6 +16,7 @@ import {
   type DownloadStatus,
   type DownloadTask,
   type LibraryEntry,
+  type MangaPreferences,
   type MediaItem,
   type MediaKind,
   type ReadHistoryEntry,
@@ -69,6 +70,42 @@ export function downloadTasks(): DownloadTask[] {
 
 export function readerSettings(): ReaderSettings {
   return _readerSettings();
+}
+
+/** Existing backups encode the single-page direction in mangaMode. */
+export function mangaPreferences(itemId: string): MangaPreferences {
+  const settings = readerSettings();
+  const saved = settings.mangaByItem?.[itemId];
+  if (saved && (saved.mode === "webtoon" || saved.mode === "single" || saved.mode === "double") &&
+      typeof saved.rtl === "boolean" && typeof saved.offset === "boolean") return saved;
+  const mode = settings.mangaMode;
+  return {
+    mode: mode === "single-rtl" || mode === "single-ltr" ? "single" : mode === "double" ? "double" : "webtoon",
+    rtl: mode === "single-rtl" || (mode !== "single-ltr" && settings.mangaRtl === true),
+    offset: settings.mangaOffset === true,
+  };
+}
+
+/** Pass null only for the explicit “set as default” command. */
+export async function saveMangaPreferences(itemId: string | null, prefs: MangaPreferences): Promise<void> {
+  if (itemId === null) {
+    return updateReaderSettings({
+      mangaMode: prefs.mode === "single" ? (prefs.rtl ? "single-rtl" : "single-ltr") : prefs.mode,
+      mangaRtl: prefs.rtl,
+      mangaOffset: prefs.offset,
+    });
+  }
+  const byItem = readerSettings().mangaByItem;
+  const saved = byItem?.[itemId];
+  if (saved?.mode === prefs.mode && saved.rtl === prefs.rtl && saved.offset === prefs.offset) return;
+  return updateReaderSettings({ mangaByItem: { ...byItem, [itemId]: prefs } });
+}
+
+/** The gesture hint is shared by all works, not repeated per chapter. */
+export function consumeMangaHint(): boolean {
+  if (readerSettings().mangaHintSeen === true) return false;
+  void updateReaderSettings({ mangaHintSeen: true }).catch(() => undefined);
+  return true;
 }
 
 export function imageCacheLimitBytes(): number {
@@ -145,15 +182,29 @@ function mapDownloadRow(row: DownloadTaskRow): DownloadTask {
   };
 }
 
-export async function refreshStore(): Promise<void> {
-  const [libRows, histRows, dlRows, rawSettings, rawCacheLimit, rawSiteConcurrency] =
+/** Startup can wait for reading preferences without waiting for the library and history. */
+export async function loadReaderSettings(): Promise<void> {
+  const raw = await Db.getSetting(READER_SETTINGS_KEY);
+  let settings: ReaderSettings = { ...DEFAULT_READER_SETTINGS };
+  if (raw) {
+    try {
+      settings = { ...settings, ...(JSON.parse(raw) as Partial<ReaderSettings>) };
+    } catch {
+      // Keep defaults on corrupted JSON.
+    }
+  }
+  _readerSettings.set(settings);
+}
+
+export async function refreshStore(settingsReady = loadReaderSettings()): Promise<void> {
+  const [libRows, histRows, dlRows, rawCacheLimit, rawSiteConcurrency] =
     await Promise.all([
       Db.listLibrary(undefined),
       Db.listHistory(undefined, 200),
       Downloads.list(),
-      Db.getSetting(READER_SETTINGS_KEY),
       Db.getSetting(IMAGE_CACHE_LIMIT_KEY),
       Db.getSetting(SITE_CONCURRENCY_LIMIT_KEY),
+      settingsReady,
     ]);
 
   const cacheLimit =
@@ -170,20 +221,10 @@ export async function refreshStore(): Promise<void> {
       : SITE_CONCURRENCY_LEVELS.find((value) => value === Number(rawSiteConcurrency))
         ?? DEFAULT_SITE_CONCURRENCY;
 
-  let parsedSettings: ReaderSettings = { ...DEFAULT_READER_SETTINGS };
-  if (rawSettings) {
-    try {
-      parsedSettings = { ...DEFAULT_READER_SETTINGS, ...(JSON.parse(rawSettings) as Partial<ReaderSettings>) };
-    } catch {
-      // Keep defaults on corrupted JSON.
-    }
-  }
-
   batch(() => {
     _library.set(libRows.map(mapLibraryRow));
     _history.set(histRows.map(mapHistoryRow));
     _downloads.set(dlRows.map(mapDownloadRow));
-    _readerSettings.set(parsedSettings);
     _imageCacheLimit.set(cacheLimit);
     _siteConcurrencyLimit.set(siteConcurrency);
     _loaded.set(true);
@@ -259,10 +300,16 @@ export async function clearReadHistory(): Promise<void> {
   _history.set([]);
 }
 
+// A hint and a work's initial preferences can be saved on the same turn.
+// Serialize writes so a late older snapshot cannot replace the latest one.
+let settingsWrite = Promise.resolve();
+
 export async function updateReaderSettings(patch: Partial<ReaderSettings>): Promise<void> {
   const next: ReaderSettings = { ..._readerSettings(), ...patch };
   _readerSettings.set(next);
-  await Db.setSetting(READER_SETTINGS_KEY, JSON.stringify(next));
+  const write = settingsWrite.then(() => Db.setSetting(READER_SETTINGS_KEY, JSON.stringify(next)));
+  settingsWrite = write.catch(() => undefined);
+  await write;
 }
 
 export async function enqueueDownloadTask(params: {

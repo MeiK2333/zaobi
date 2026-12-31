@@ -9,7 +9,7 @@ import {
 import { loadSavedLocale } from "../core/i18n";
 import { loadManhuabikaSession } from "../core/manhuabikaSession";
 import { loadPixivSettings } from "../core/pixivSettings";
-import { refreshStore } from "../core/store";
+import { loadReaderSettings, refreshStore } from "../core/store";
 import { loadSavedAppearance } from "../core/theme";
 import { StartupStatus } from "../ui";
 import { AppShell } from "./AppShell";
@@ -161,10 +161,11 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   effect(() => {
     void loadSavedLocale();
     void loadSavedAppearance();
-    void Promise.all([loadPixivSettings(), loadManhuabikaSession()]).then(() =>
+    const readerReady = loadReaderSettings().catch(() => undefined);
+    void Promise.all([loadPixivSettings(), loadManhuabikaSession(), readerReady]).then(() =>
       preferencesReady.set(true),
     );
-    void refreshStore().catch(() => undefined);
+    void refreshStore(readerReady).catch(() => undefined);
     // Start after the effect's tracking phase; startup writes its own progress signals.
     const initialRun = runId;
     void Storage.getItem(NETWORK_MODE_KEY).catch(() => "partial").then((saved) => {

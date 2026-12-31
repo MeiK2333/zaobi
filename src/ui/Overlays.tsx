@@ -202,6 +202,8 @@ export interface SheetProps {
   title: string;
   description?: string;
   side?: "bottom" | "right" | "left" | "top";
+  /** Allow a bottom sheet with scrollable content to expand from medium to large. */
+  expandable?: boolean;
   testID?: string;
   footer?: JSX.Element;
   children?: JSX.Element;
@@ -214,6 +216,7 @@ export function Sheet(props: SheetProps) {
       testID={props.testID}
       open={props.open}
       side={props.side ?? "bottom"}
+      detents={props.expandable ? ["medium", "large"] : undefined}
       closeOnSwipe={props.side === undefined || props.side === "bottom"}
       grabber={props.side === undefined || props.side === "bottom"}
       grabberClass="items-center py-2"

@@ -67,7 +67,7 @@ export interface LibraryEntry {
 
 export type ReadPosition =
   | { kind: "novel"; scrollY: number; blockIndex: number }
-  | { kind: "manga"; page: number; total: number }
+  | { kind: "manga"; page: number; total: number; fraction?: number }
   | { kind: "illustration"; index: number };
 
 export interface ReadHistoryEntry {
@@ -97,10 +97,21 @@ export interface DownloadTask {
 
 export type MangaReadMode = "webtoon" | "single-ltr" | "single-rtl" | "double";
 
+/** One work's reading layout; offset leaves the first portrait page unpaired. */
+export interface MangaPreferences {
+  mode: "webtoon" | "single" | "double";
+  rtl: boolean;
+  offset: boolean;
+}
+
 export type NovelTheme = "system" | "paper" | "sepia" | "night";
 
 export interface ReaderSettings {
   mangaMode: MangaReadMode;
+  mangaRtl?: boolean;
+  mangaOffset?: boolean;
+  mangaByItem?: Record<string, MangaPreferences>;
+  mangaHintSeen?: boolean;
   novelFontSize: number;
   novelLineHeight: number;
   novelParagraphGap: number;
