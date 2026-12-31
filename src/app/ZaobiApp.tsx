@@ -161,9 +161,6 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
         <AppShell
           status={status()!}
           onSelectNetworkMode={(mode) => void selectNetworkMode(mode)}
-          onReconnectEch={() =>
-            void runStartup(status()?.mode === "partial" ? "partial" : "ech")
-          }
         />
       )}
     </View>

@@ -19,7 +19,7 @@
       "direct": "Direct",
       "description": {
         "strict": "Your ISP cannot see which sites you visit, but some unsupported sites may be unavailable",
-        "partial": "Your ISP may be able to see which sites you visit",
+        "partial": "Encrypts supported connections, but some unsupported connections may be blocked",
         "direct": "Requests may be intercepted or tampered with"
       }
     }
@@ -168,7 +168,6 @@
       "developer": "Developer tools"
     },
     "network": {
-      "reconnectEch": "Reconnect DoH + ECH",
       "useDirect": "Switch to direct mode",
       "siteConcurrency": "Max concurrent requests per site",
       "siteConcurrencyError": "Could not save the concurrency limit. Try again."

@@ -31,6 +31,5 @@ mount(() => (
       bootstrapDoh: "https://dns.alidns.com/dns-query", cfCidrCount: 22, expiresAt: 1700000000,
     }}
     onSelectNetworkMode={() => undefined}
-    onReconnectEch={() => undefined}
   />
 ));

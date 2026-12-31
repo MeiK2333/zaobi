@@ -135,6 +135,5 @@ mount(() => (
       expiresAt: 1700000000,
     }}
     onSelectNetworkMode={() => undefined}
-    onReconnectEch={() => undefined}
   />
 ));

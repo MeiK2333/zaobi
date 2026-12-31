@@ -68,7 +68,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("混合模式");
     expect(app.texts()).toContain("直连");
     await app.press("id:settings-mode-partial");
-    expect(app.texts()).toContain("你的运营商有可能看到你访问的站点");
+    expect(app.texts()).toContain("加密受支持的连接，但部分不受支持的连接可能被阻断");
     await app.press("id:settings-mode-strict");
     expect(app.texts()).toContain("你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问");
     expect(app.texts()).toContain("同站点请求并发上限");

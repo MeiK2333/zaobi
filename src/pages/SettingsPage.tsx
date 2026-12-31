@@ -25,7 +25,6 @@ import {
 import { appearancePreference, setAppearancePreference } from "../core/theme";
 import type { DownloadStatus } from "../core/types";
 import {
-  NetworkStatusBadge,
   networkSecurity,
   networkSecurityDescription,
 } from "../components/NetworkStatusBadge";
@@ -49,7 +48,6 @@ import {
 export interface SettingsPageProps {
   status: EchStatus;
   onSelectNetworkMode: (mode: NetworkMode) => void;
-  onReconnectEch: () => void;
   onOpenGallery: () => void;
   onOpenSpike: () => void;
 }
@@ -230,22 +228,27 @@ export function SettingsPage(props: SettingsPageProps) {
         <View class="gap-2">
           <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.network")}</Text>
           <Surface variant="card" class="gap-3">
-            <NetworkStatusBadge status={props.status} testID="network-mode" />
-            <ToggleGroup accessibilityLabel={t("settings.section.network")}>
+            <ToggleGroup accessibilityLabel={t("settings.section.network")} class="w-full">
               <Toggle
                 testID="settings-mode-strict"
+                class="flex-1"
+                icon="lock"
                 label={t("network.status.strict")}
                 pressed={activeSecurity() === "strict"}
                 onChange={() => props.onSelectNetworkMode("ech")}
               />
               <Toggle
                 testID="settings-mode-partial"
+                class="flex-1"
+                icon="shuffle"
                 label={t("network.status.partial")}
                 pressed={activeSecurity() === "partial"}
                 onChange={() => props.onSelectNetworkMode("partial")}
               />
               <Toggle
                 testID="settings-mode-direct"
+                class="flex-1"
+                icon="globe"
                 label={t("network.status.direct")}
                 pressed={activeSecurity() === "direct"}
                 onChange={() => props.onSelectNetworkMode("direct")}
@@ -254,19 +257,6 @@ export function SettingsPage(props: SettingsPageProps) {
             <Text testID="network-mode-description" class="text-sm text-muted-foreground">
               {networkDescription()}
             </Text>
-            {activeSecurity() !== "direct" ? (
-              <View class="flex-row flex-wrap items-center gap-2">
-                <Button
-                  testID="settings-reconnect-ech"
-                  variant="outline"
-                  size="sm"
-                  leadingIcon="refresh-cw"
-                  onPress={props.onReconnectEch}
-                >
-                  {t("settings.network.reconnectEch")}
-                </Button>
-              </View>
-            ) : null}
 
             <Separator />
 

@@ -128,13 +128,21 @@ export interface ToggleProps {
   pressed?: boolean;
   disabled?: boolean;
   label: string;
+  /** Optional icon stacked above the label for button-style option pickers. */
+  icon?: IconName;
   testID?: string;
   class?: string;
   onChange?: (event: { pressed: boolean }) => void;
 }
 
 export function Toggle(props: ToggleProps) {
-  const padding = platform.desktop ? "px-2.5 py-1 text-xs" : "px-3.5 py-2 text-sm";
+  const padding = props.icon
+    ? platform.desktop
+      ? "px-3 py-2 text-xs"
+      : "px-3 py-2.5 text-sm"
+    : platform.desktop
+      ? "px-2.5 py-1 text-xs"
+      : "px-3.5 py-2 text-sm";
 
   return (
     <BaseToggle
@@ -152,9 +160,22 @@ export function Toggle(props: ToggleProps) {
         .filter(Boolean)
         .join(" ")}
     >
-      <Text class="font-medium text-muted-foreground group-aria-pressed:text-foreground">
-        {props.label}
-      </Text>
+      {props.icon ? (
+        <View class="items-center justify-center gap-1.5">
+          <Icon
+            name={props.icon}
+            size="md"
+            tone={props.pressed ? "primary" : "muted"}
+          />
+          <Text class="font-medium text-muted-foreground group-aria-pressed:text-foreground">
+            {props.label}
+          </Text>
+        </View>
+      ) : (
+        <Text class="font-medium text-muted-foreground group-aria-pressed:text-foreground">
+          {props.label}
+        </Text>
+      )}
     </BaseToggle>
   );
 }

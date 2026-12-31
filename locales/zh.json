@@ -19,7 +19,7 @@
       "direct": "直连",
       "description": {
         "strict": "你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问",
-        "partial": "你的运营商有可能看到你访问的站点",
+        "partial": "加密受支持的连接，但部分不受支持的连接可能被阻断",
         "direct": "请求可能被拦截或篡改"
       }
     }
@@ -168,7 +168,6 @@
       "developer": "开发者工具"
     },
     "network": {
-      "reconnectEch": "重新连接加密网络",
       "useDirect": "切换为直连模式",
       "siteConcurrency": "同站点请求并发上限",
       "siteConcurrencyError": "未能保存并发上限，请重试。"

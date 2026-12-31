@@ -24,7 +24,6 @@ import { Gallery, type IconName, ListItem, Separator, Tab, Tabs } from "../ui";
 export interface AppShellProps {
   status: EchStatus;
   onSelectNetworkMode: (mode: NetworkMode) => void;
-  onReconnectEch: () => void;
 }
 
 type ShellRoute =
@@ -140,7 +139,6 @@ export function AppShell(props: AppShellProps) {
           <SettingsPage
             status={props.status}
             onSelectNetworkMode={props.onSelectNetworkMode}
-            onReconnectEch={props.onReconnectEch}
             onOpenGallery={() => pushRoute({ kind: "gallery" })}
             onOpenSpike={() => pushRoute({ kind: "spike" })}
           />
