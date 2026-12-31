@@ -1,11 +1,11 @@
-import { effect, Scroll, Text, View, windowSize } from "nsh";
+import { effect, Scroll, Text, View } from "nsh";
 import { MediaGrid } from "../components/MediaCard";
 import { discoverStore } from "../core/discoverStore";
 import { t, type TranslationKey } from "../core/i18n";
 import type { MediaItem } from "../core/types";
 import { getSource } from "../sources/registry";
 import type { BrowseTab, SearchOrder } from "../sources/types";
-import { Button, Empty, Input, Spinner, Toggle, ToggleGroup } from "../ui";
+import { Button, Empty, Input, PageContainer, Spinner, Toggle, ToggleGroup } from "../ui";
 
 export interface DiscoverPageProps {
   /** The owning platform mounts a fresh page keyed by this section's source ID. */
@@ -48,13 +48,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
       contentOffset={{ y: browse.scrollY() }}
       onScrollEnd={({ offset }) => browse.setScrollY(offset.y)}
     >
-      <View
-        class={
-          windowSize().width < 640
-            ? "w-full max-w-5xl self-center px-3 py-4 gap-4"
-            : "w-full max-w-5xl self-center px-5 py-5 gap-4"
-        }
-      >
+      <PageContainer>
         <View class="flex-row flex-wrap items-center gap-2">
           <View class="flex-1 min-w-52">
             <Input
@@ -153,7 +147,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
             }
           />
         ) : null}
-      </View>
+      </PageContainer>
     </Scroll>
   );
 }

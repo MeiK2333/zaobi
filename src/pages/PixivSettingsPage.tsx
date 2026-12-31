@@ -12,7 +12,18 @@ import {
   type PixivSpeedReport,
 } from "../core/pixivSpeedTest";
 import { nativeHttpTransport } from "../sources/types";
-import { Badge, Button, Field, PageHeading, Select, Spinner, Surface } from "../ui";
+import {
+  Badge,
+  Button,
+  Field,
+  PageContainer,
+  PageHeading,
+  SectionHeading,
+  Select,
+  Separator,
+  Spinner,
+  Surface,
+} from "../ui";
 
 export type PixivSpeedTestRunner = () => Promise<PixivSpeedReport>;
 
@@ -136,47 +147,54 @@ export function PixivSettingsPage(props: PixivSettingsPageProps) {
   }
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-xl self-center">
-        <PageHeading title={t("site.settings")} start={<Button variant="ghost" size="lg" onPress={props.onBack}>{t("common.back")}</Button>} />
-        <View class="mx-4 mb-4 gap-6">
-          <Field label={t("site.search")} hint={t("site.searchHint")} error={failed() === "search" ? t("site.failed") : undefined}>
-            <Select accessibilityLabel={t("site.search")} items={SEARCH_SITES.map(option)} value={pixivSearchSite()}
-              disabled={saving()} onChange={({ value }) => void change("search", value)} />
-          </Field>
-          <Field label={t("site.image")} hint={t("site.imageHint")} error={failed() === "image" ? t("site.failed") : undefined}>
-            <Select accessibilityLabel={t("site.image")} items={IMAGE_SITES.map(option)} value={pixivImageSite()}
-              disabled={saving()} onChange={({ value }) => void change("image", value)} />
-          </Field>
-          <Surface variant="muted" class="gap-3">
-            <View class="flex-row items-start gap-3">
-              <View class="flex-1 gap-0.5">
-                <Text class="text-sm font-medium text-foreground">{t("site.speed.title")}</Text>
-                <Text class="text-xs text-muted-foreground">{t("site.speed.hint")}</Text>
-              </View>
-              <Button
-                variant="outline"
-                leadingIcon="clock"
-                loading={speedTesting()}
-                onPress={() => void runSpeedTest()}
-              >
-                {t("site.speed.action")}
-              </Button>
-            </View>
-            {speedTesting() ? (
-              <View accessibilityLiveRegion="polite" class="flex-row items-center gap-2">
-                <Spinner size="xs" accessibilityLabel={t("site.speed.testing")} />
-                <Text class="text-sm text-muted-foreground">{t("site.speed.testing")}</Text>
-              </View>
-            ) : speedFailed() ? (
-              <Text accessibilityLiveRegion="polite" class="text-xs text-destructive">
-                {t("site.speed.actionFailed")}
-              </Text>
-            ) : null}
-            {speed() ? speedReportView(speed()!) : null}
+    <View class="flex-1 w-full bg-background">
+      <PageHeading title={t("site.settings")} width="narrow" onBack={props.onBack} />
+      <Scroll class="flex-1 w-full">
+        <PageContainer width="narrow" class="gap-6">
+          <Surface variant="card" class="gap-4">
+            <Field label={t("site.search")} hint={t("site.searchHint")} error={failed() === "search" ? t("site.failed") : undefined}>
+              <Select accessibilityLabel={t("site.search")} items={SEARCH_SITES.map(option)} value={pixivSearchSite()}
+                disabled={saving()} onChange={({ value }) => void change("search", value)} />
+            </Field>
+            <Separator />
+            <Field label={t("site.image")} hint={t("site.imageHint")} error={failed() === "image" ? t("site.failed") : undefined}>
+              <Select accessibilityLabel={t("site.image")} items={IMAGE_SITES.map(option)} value={pixivImageSite()}
+                disabled={saving()} onChange={({ value }) => void change("image", value)} />
+            </Field>
           </Surface>
-        </View>
-      </View>
-    </Scroll>
+
+          <View class="gap-2">
+            <SectionHeading title={t("site.speed.title")} />
+            <Surface variant="card" class="gap-3">
+              <View class="flex-row items-start gap-3">
+                <View class="flex-1 gap-0.5">
+                  <Text class="text-sm font-medium text-foreground">{t("site.speed.title")}</Text>
+                  <Text class="text-xs text-muted-foreground">{t("site.speed.hint")}</Text>
+                </View>
+                <Button
+                  variant="outline"
+                  leadingIcon="clock"
+                  loading={speedTesting()}
+                  onPress={() => void runSpeedTest()}
+                >
+                  {t("site.speed.action")}
+                </Button>
+              </View>
+              {speedTesting() ? (
+                <View accessibilityLiveRegion="polite" class="flex-row items-center gap-2">
+                  <Spinner size="xs" accessibilityLabel={t("site.speed.testing")} />
+                  <Text class="text-sm text-muted-foreground">{t("site.speed.testing")}</Text>
+                </View>
+              ) : speedFailed() ? (
+                <Text accessibilityLiveRegion="polite" class="text-xs text-destructive">
+                  {t("site.speed.actionFailed")}
+                </Text>
+              ) : null}
+              {speed() ? speedReportView(speed()!) : null}
+            </Surface>
+          </View>
+        </PageContainer>
+      </Scroll>
+    </View>
   );
 }

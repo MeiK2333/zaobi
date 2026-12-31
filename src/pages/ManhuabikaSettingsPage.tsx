@@ -8,7 +8,7 @@ import {
 } from "../core/manhuabikaSession";
 import { signInManhuabika } from "../sources/manga/manhuabika";
 import { SOURCE_INVALID_CREDENTIALS } from "../sources/types";
-import { Badge, Button, Field, Input, PageHeading, Surface } from "../ui";
+import { Badge, Button, Field, Input, PageContainer, PageHeading, Surface } from "../ui";
 
 export type ManhuabikaSignIn = (email: string, password: string) => Promise<ManhuabikaAccount>;
 
@@ -148,22 +148,15 @@ export function ManhuabikaSettingsPage(props: ManhuabikaSettingsPageProps) {
   }
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-xl self-center">
-        <PageHeading
-          title={t("manhuabika.title")}
-          start={
-            <Button variant="ghost" size="lg" onPress={props.onBack}>
-              {t("common.back")}
-            </Button>
-          }
-        />
-        <View class="mx-4 mb-4 gap-4">
+    <View class="flex-1 w-full bg-background">
+      <PageHeading title={t("manhuabika.title")} width="narrow" onBack={props.onBack} />
+      <Scroll class="flex-1 w-full">
+        <PageContainer width="narrow">
           {manhuabikaSession()
             ? signedInView(manhuabikaSession()!.account)
             : signInView()}
-        </View>
-      </View>
-    </Scroll>
+        </PageContainer>
+      </Scroll>
+    </View>
   );
 }

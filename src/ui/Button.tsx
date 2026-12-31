@@ -150,6 +150,7 @@ export function Button(props: ButtonProps) {
       accessibilityLabel={props.accessibilityLabel}
       accessibilityHint={props.accessibilityHint}
       tooltip={props.tooltip}
+      hitSlop={platform.desktop ? 0 : 4}
       onPress={props.onPress}
       class={[
         "flex-row items-center justify-center transition-colors duration-150 motion-reduce:transition-none",

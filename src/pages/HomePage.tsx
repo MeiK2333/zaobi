@@ -19,7 +19,7 @@ import xbiqugeInfoIcon from "../../assets/sites/xbiquge_info.png";
 import { t } from "../core/i18n";
 import { listSites, type Site } from "../sites/registry";
 import { getSource } from "../sources/registry";
-import { ListItem } from "../ui";
+import { ListItem, PageContainer, PageHeading } from "../ui";
 
 const siteIcons: Record<string, ImageAsset> = {
   mangacopy: mangacopyIcon,
@@ -60,23 +60,26 @@ export function HomePage(props: { onOpen: (site: Site) => void }) {
   });
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="max-w-5xl w-full self-center">
-        <View class={`m-4 ${gridClass()}`}>
-          {sites().map((site) => (
-            <ListItem
-              variant="entry"
-              class="w-full"
-              testID={`site-${site.id}`}
-              title={site.name}
-              subtitle={site.sourceIds.flatMap((id) => getSource(id)?.kinds ?? []).map((kind) => t(`media.${kind}`)).join(" · ")}
-              leadingImage={siteIcons[site.id]}
-              leadingIcon={siteIcons[site.id] ? undefined : "book-open"}
-              onPress={() => props.onOpen(site)}
-            />
-          ))}
-        </View>
-      </View>
-    </Scroll>
+    <View class="flex-1 w-full bg-background">
+      <PageHeading title={t("nav.discover")} />
+      <Scroll class="flex-1 w-full">
+        <PageContainer>
+          <View class={gridClass()}>
+            {sites().map((site) => (
+              <ListItem
+                variant="entry"
+                class="w-full"
+                testID={`site-${site.id}`}
+                title={site.name}
+                subtitle={site.sourceIds.flatMap((id) => getSource(id)?.kinds ?? []).map((kind) => t(`media.${kind}`)).join(" · ")}
+                leadingImage={siteIcons[site.id]}
+                leadingIcon={siteIcons[site.id] ? undefined : "book-open"}
+                onPress={() => props.onOpen(site)}
+              />
+            ))}
+          </View>
+        </PageContainer>
+      </Scroll>
+    </View>
   );
 }

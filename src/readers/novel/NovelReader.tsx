@@ -23,7 +23,7 @@ import { translateBatch } from "../../core/translation";
 import type { Chapter, MediaItem, NovelBlock, ReaderSettings } from "../../core/types";
 import { getSource } from "../../sources/registry";
 import { ADULT_CONTENT_CONFIRMATION, NOVEL_CONTENT_EMPTY } from "../../sources/types";
-import { Button, Dialog, Empty, Spinner, Toast } from "../../ui";
+import { Button, Dialog, Empty, Spinner, Surface, Toast } from "../../ui";
 import { NovelPagedViewport } from "./NovelPagedViewport";
 import { NovelReaderMenu } from "./NovelReaderMenu";
 import { NovelScrollViewport, type ScrollChapterSegment } from "./NovelScrollViewport";
@@ -694,7 +694,12 @@ export function NovelReader(props: NovelReaderProps) {
         </View>
       ) : error() ? (
         adultConfirmationRequired() ? (
-          <AdultContentNotice sourceName={sourceName()} onConfirm={handleConfirmAdultContent} />
+          <View class="flex-1 items-center justify-center p-4 gap-3">
+            <AdultContentNotice sourceName={sourceName()} onConfirm={handleConfirmAdultContent} />
+            <Button variant="ghost" onPress={props.onClose}>
+              {t("common.back")}
+            </Button>
+          </View>
         ) : (
           <Empty
             icon="alert-circle"
@@ -782,31 +787,32 @@ export function NovelReader(props: NovelReaderProps) {
       {/* Non-blocking translation status banner when running or failed */}
       {phase() === "running" || phase() === "failed" ? (
         <View
-          class="absolute inset-x-3 flex-row items-center gap-2 px-3 py-2 rounded-lg bg-card border border-border"
-          style={{ top: menu() ? 64 : 12 }}
+          class={`absolute inset-x-3 ${menu() ? "top-20" : "top-3"}`}
         >
-          <Text class="flex-1 text-xs text-muted-foreground" accessibilityLiveRegion="polite">
-            {t(phase() === "failed" ? "reader.novel.translationFailed" : "reader.novel.progress", {
-              done: completed(),
-              total: task?.total ?? 0,
-            })}
-          </Text>
-          {phase() === "failed" ? (
-            <View class="flex-row items-center gap-1">
-              {!menu() ? (
-                <Button variant="outline" size="sm" onPress={() => void runTranslation()}>
-                  {t("startup.action.retry")}
+          <Surface variant="card" class="flex-row items-center gap-2 px-3 py-2">
+            <Text class="flex-1 text-xs text-muted-foreground" accessibilityLiveRegion="polite">
+              {t(phase() === "failed" ? "reader.novel.translationFailed" : "reader.novel.progress", {
+                done: completed(),
+                total: task?.total ?? 0,
+              })}
+            </Text>
+            {phase() === "failed" ? (
+              <View class="flex-row items-center gap-1">
+                {!menu() ? (
+                  <Button variant="outline" size="sm" onPress={() => void runTranslation()}>
+                    {t("startup.action.retry")}
+                  </Button>
+                ) : null}
+                <Button variant="ghost" size="sm" onPress={resetTranslation}>
+                  {t("common.cancel")}
                 </Button>
-              ) : null}
+              </View>
+            ) : !menu() ? (
               <Button variant="ghost" size="sm" onPress={resetTranslation}>
-                {t("common.cancel")}
+                {t("reader.novel.cancelTranslation")}
               </Button>
-            </View>
-          ) : !menu() ? (
-            <Button variant="ghost" size="sm" onPress={resetTranslation}>
-              {t("reader.novel.cancelTranslation")}
-            </Button>
-          ) : null}
+            ) : null}
+          </Surface>
         </View>
       ) : null}
 
@@ -850,21 +856,24 @@ export function NovelReader(props: NovelReaderProps) {
         onOpenChange={({ open }) => {
           if (!open && phase() === "notice") resetTranslation();
         }}
-      >
-        <Button
-          variant="primary"
-          onPress={() => {
-            if (phase() !== "notice") return;
-            void Storage.setItem(NOTICE_KEY, "yes").catch(() => undefined);
-            void runTranslation();
-          }}
-        >
-          {t("reader.novel.confirmTranslation")}
-        </Button>
-        <Button variant="outline" onPress={resetTranslation}>
-          {t("common.cancel")}
-        </Button>
-      </Dialog>
+        footer={
+          <>
+            <Button variant="outline" onPress={resetTranslation}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              variant="primary"
+              onPress={() => {
+                if (phase() !== "notice") return;
+                void Storage.setItem(NOTICE_KEY, "yes").catch(() => undefined);
+                void runTranslation();
+              }}
+            >
+              {t("reader.novel.confirmTranslation")}
+            </Button>
+          </>
+        }
+      />
 
       {/* Inline illustration original preview dialog */}
       <Dialog

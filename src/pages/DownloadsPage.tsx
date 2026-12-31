@@ -37,6 +37,8 @@ import {
   Button,
   Dialog,
   Empty,
+  PageContainer,
+  PageHeading,
   ProgressBar,
   Select,
   Separator,
@@ -241,24 +243,27 @@ function DownloadedWorkCard(props: DownloadedWorkCardProps) {
             estimatedItemSize={52}
             keyExtractor={(task) => task.id}
           >
-            {(task) => (
-              <View class="py-1.5 border-b border-border flex-row items-center justify-between gap-2">
-                <View class="flex-1 min-w-0 gap-0.5">
-                  <Text class="text-sm text-foreground line-clamp-1">
-                    {itemLabel(task())}
-                  </Text>
-                  <Text class="text-xs text-muted-foreground tabular-nums">
-                    {formatBytes(task().byteSize)}
-                  </Text>
+            {(task, rowIdx) => (
+              <View class="gap-1.5">
+                {rowIdx() > 0 ? <Separator /> : null}
+                <View class="py-1.5 flex-row items-center justify-between gap-2">
+                  <View class="flex-1 min-w-0 gap-0.5">
+                    <Text class="text-sm text-foreground line-clamp-1">
+                      {itemLabel(task())}
+                    </Text>
+                    <Text class="text-xs text-muted-foreground tabular-nums">
+                      {formatBytes(task().byteSize)}
+                    </Text>
+                  </View>
+                  <Button
+                    testID={`downloads-remove-task-${task().id}`}
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => props.onRemoveTask(task())}
+                  >
+                    {t("gallery.button.delete")}
+                  </Button>
                 </View>
-                <Button
-                  testID={`downloads-remove-task-${task().id}`}
-                  variant="ghost"
-                  size="sm"
-                  onPress={() => props.onRemoveTask(task())}
-                >
-                  {t("gallery.button.delete")}
-                </Button>
               </View>
             )}
           </List>
@@ -356,7 +361,7 @@ function QueueWorkCard(props: QueueWorkCardProps) {
             {hasPaused() ? (
               <Button
                 testID={`downloads-resume-work-${props.mediaId}`}
-                variant="primary"
+                variant="outline"
                 size="sm"
                 onPress={() => void resumeMediaDownloads(props.mediaId, false)}
               >
@@ -411,13 +416,15 @@ function QueueWorkCard(props: QueueWorkCardProps) {
             estimatedItemSize={74}
             keyExtractor={(task) => task.id}
           >
-            {(task) => {
+            {(task, rowIdx) => {
               const status = computed(() => task().status);
               const isActive = computed(() => status() === "queued" || status() === "downloading");
               const isPaused = computed(() => status() === "paused");
               const isFailed = computed(() => status() === "failed");
               return (
-                <View class="py-2 border-b border-border gap-1.5">
+                <View class="gap-1.5">
+                  {rowIdx() > 0 ? <Separator /> : null}
+                  <View class="py-2 gap-1.5">
                   <View class="flex-row flex-wrap items-center justify-between gap-2">
                     <View class="flex-1 min-w-44 gap-0.5">
                       <Text class="text-sm font-medium text-foreground line-clamp-1">
@@ -480,6 +487,7 @@ function QueueWorkCard(props: QueueWorkCardProps) {
                     tone={statusTone(status())}
                     accessibilityLabel={`${task().title} ${t("settings.downloads.progressLabel")}`}
                   />
+                  </View>
                 </View>
               );
             }}
@@ -703,27 +711,27 @@ export function DownloadsPage(props: DownloadsPageProps) {
   const kinds: readonly MediaKindFilter[] = ["all", "manga", "illustration", "novel"];
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-4xl self-center px-5 py-5 gap-5">
-        <View class="flex-row flex-wrap items-center justify-between gap-3">
-          <View class="flex-row items-center gap-3">
-            <Button testID="downloads-back" variant="outline" size="sm" onPress={props.onBack}>
-              {t("common.back")}
-            </Button>
-            <Text class="text-lg font-semibold text-foreground">{t("settings.downloads.title")}</Text>
-          </View>
-          {hasAnyTasks() ? (
+    <View class="flex-1 w-full bg-background">
+      <PageHeading
+        title={t("settings.downloads.title")}
+        onBack={props.onBack}
+        backTestID="downloads-back"
+        end={
+          hasAnyTasks() ? (
             <Button
               testID="downloads-clear-all"
-              variant="destructive"
+              variant="outline"
               size="sm"
               leadingIcon="trash"
               onPress={() => clearAllOpen.set(true)}
             >
               {t("settings.downloads.clearAll")}
             </Button>
-          ) : null}
-        </View>
+          ) : undefined
+        }
+      />
+      <Scroll class="flex-1 w-full">
+        <PageContainer>
 
         <Surface variant="card" class="gap-3">
           <View class="flex-row flex-wrap items-center justify-between gap-4">
@@ -856,7 +864,7 @@ export function DownloadsPage(props: DownloadsPageProps) {
                 {hasPausedQueue() ? (
                   <Button
                     testID="downloads-resume-all"
-                    variant="primary"
+                    variant="outline"
                     size="sm"
                     onPress={() => void resumeAllDownloads(false)}
                   >
@@ -898,7 +906,8 @@ export function DownloadsPage(props: DownloadsPageProps) {
             )}
           </View>
         )}
-      </View>
+        </PageContainer>
+      </Scroll>
 
       <Dialog
         role="alertdialog"
@@ -1002,6 +1011,6 @@ export function DownloadsPage(props: DownloadsPageProps) {
           </>
         }
       />
-    </Scroll>
+    </View>
   );
 }

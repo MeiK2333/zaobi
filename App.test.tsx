@@ -657,8 +657,10 @@ test("MangaReader and IllustrationViewer support mode switching and navigation",
   await app.keyboard.press("m");
   expect(app.texts()).toContain("1 / 4");
 
-  // Switch fixture to IllustrationViewer via Back button
+  // Switch fixture to IllustrationViewer via Back button (starts immersive)
   await app.press("id:manga-reader-back");
+  expect(app.texts()).not.toContain("Demo Illustration");
+  await app.keyboard.press("m");
   expect(app.texts()).toContain("Demo Illustration");
   expect(app.texts()).toContain("1 / 2");
   await app.press("id:illustration-next");

@@ -1,4 +1,5 @@
 import { computed, List, type ListRef, platform, Scroll, signal, Text, View, windowSize } from "nsh";
+import { titleBar } from "nsh/desktop";
 import { t } from "../../core/i18n";
 import type { Chapter, MediaItem, NovelReadMode, NovelTheme, ReaderSettings } from "../../core/types";
 import {
@@ -130,45 +131,57 @@ export function NovelReaderMenu(props: NovelReaderMenuProps) {
 
   const currentChapterTitle = () => props.chapters[props.chapterIndex]?.title ?? "";
   const isPaged = () => props.settings.novelMode === "paged";
+  const hasTitleBar = () => platform.desktop && titleBar().height > 0;
 
   return (
     <View class="absolute inset-0" style={{ pointerEvents: "box-none" }}>
       {/* Top floating bar */}
-      <Surface
-        variant="flat"
-        class="absolute inset-x-0 top-0 flex-row flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-border"
-      >
-        <View class="flex-row items-center gap-2 flex-1">
-          <Button testID="novel-reader-back" variant="ghost" size="sm" onPress={props.onClose}>
-            {t("common.back")}
-          </Button>
-          <View class="flex-1">
-            <Text class="text-sm font-semibold text-foreground line-clamp-1">{props.item.title}</Text>
-            <Text class="text-xs text-muted-foreground line-clamp-1">{currentChapterTitle()}</Text>
-          </View>
-        </View>
-
-        <View class="flex-row items-center gap-1.5">
-          {props.canTranslate ? (
+      <Surface variant="flat" class="absolute inset-x-0 top-0 border-b border-border">
+        {hasTitleBar() ? (
+          <View desktop={{ windowDrag: true }} style={{ height: titleBar().height }} class="w-full" />
+        ) : null}
+        <View
+          desktop={{ windowDrag: true }}
+          class="flex-row flex-wrap items-center justify-between gap-2 px-3 py-2"
+        >
+          <View class="flex-row items-center gap-2 flex-1 min-w-36">
             <Button
-              testID="novel-translate-btn"
-              variant="outline"
-              size="sm"
-              disabled={props.translationDisabled}
-              tooltip={<Tooltip text={props.translationTooltip} />}
-              onPress={props.onTranslate}
+              testID="novel-reader-back"
+              variant="ghost"
+              size={controlSize}
+              leadingIcon="chevron-left"
+              onPress={props.onClose}
             >
-              {props.translationLabel}
+              {t("common.back")}
             </Button>
-          ) : null}
-          <IconButton
-            icon="x"
-            size={controlSize}
-            testID="novel-menu-hide"
-            accessibilityLabel={t("reader.novel.hide")}
-            tooltip={<Tooltip text={t("reader.novel.hide")} />}
-            onPress={props.onHide}
-          />
+            <View class="flex-1 min-w-0">
+              <Text class="text-sm font-semibold text-foreground line-clamp-1">{props.item.title}</Text>
+              <Text class="text-xs text-muted-foreground line-clamp-1">{currentChapterTitle()}</Text>
+            </View>
+          </View>
+
+          <View class="flex-row items-center gap-1.5">
+            {props.canTranslate ? (
+              <Button
+                testID="novel-translate-btn"
+                variant="outline"
+                size={platform.desktop ? "sm" : "md"}
+                disabled={props.translationDisabled}
+                tooltip={<Tooltip text={props.translationTooltip} />}
+                onPress={props.onTranslate}
+              >
+                {props.translationLabel}
+              </Button>
+            ) : null}
+            <IconButton
+              icon="x"
+              size={controlSize}
+              testID="novel-menu-hide"
+              accessibilityLabel={t("reader.novel.hide")}
+              tooltip={<Tooltip text={t("reader.novel.hide")} />}
+              onPress={props.onHide}
+            />
+          </View>
         </View>
       </Surface>
 
@@ -181,7 +194,7 @@ export function NovelReaderMenu(props: NovelReaderMenuProps) {
           <Button
             testID="novel-prev-chapter"
             variant="ghost"
-            size="sm"
+            size={controlSize}
             disabled={props.chapterIndex <= 0}
             onPress={() => props.onChapter(props.chapterIndex - 1)}
           >
@@ -207,7 +220,7 @@ export function NovelReaderMenu(props: NovelReaderMenuProps) {
           <Button
             testID="novel-next-chapter"
             variant="ghost"
-            size="sm"
+            size={controlSize}
             disabled={props.chapterIndex >= props.chapters.length - 1}
             onPress={() => props.onChapter(props.chapterIndex + 1)}
           >
@@ -218,8 +231,8 @@ export function NovelReaderMenu(props: NovelReaderMenuProps) {
         <View class="w-full max-w-2xl flex-row items-center justify-center gap-2 flex-wrap">
           <Button
             testID="novel-directory"
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size={controlSize}
             leadingIcon="book-open"
             onPress={() => setPanel("directory")}
           >
@@ -227,16 +240,17 @@ export function NovelReaderMenu(props: NovelReaderMenuProps) {
           </Button>
           <Button
             testID="novel-toggle-mode"
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size={controlSize}
+            leadingIcon="panels"
             onPress={() => setMode(isPaged() ? "scroll" : "paged")}
           >
             {isPaged() ? t("reader.novel.modeScroll") : t("reader.novel.modePaged")}
           </Button>
           <Button
             testID="novel-open-settings"
-            variant="outline"
-            size="sm"
+            variant="ghost"
+            size={controlSize}
             leadingIcon="settings"
             onPress={() => setPanel("settings")}
           >
@@ -304,60 +318,96 @@ export function NovelReaderMenu(props: NovelReaderMenuProps) {
             <View class="flex-row items-center justify-between gap-3">
               <Text class="text-sm font-medium text-foreground">{t("reader.novel.fontSize")}</Text>
               <View class="flex-row items-center gap-2">
-                <Button testID="novel-font-dec" variant="outline" size="sm" onPress={() => adjustFontSize(-2)}>
-                  A-
-                </Button>
+                <IconButton
+                  testID="novel-font-dec"
+                  icon="minus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.fontSize")} -`}
+                  onPress={() => adjustFontSize(-2)}
+                />
                 <Text testID="novel-font-value" class="text-sm text-foreground tabular-nums">
                   {`${props.settings.novelFontSize}pt`}
                 </Text>
-                <Button testID="novel-font-inc" variant="outline" size="sm" onPress={() => adjustFontSize(2)}>
-                  A+
-                </Button>
+                <IconButton
+                  testID="novel-font-inc"
+                  icon="plus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.fontSize")} +`}
+                  onPress={() => adjustFontSize(2)}
+                />
               </View>
             </View>
 
             <View class="flex-row items-center justify-between gap-3">
               <Text class="text-sm font-medium text-foreground">{t("reader.novel.lineHeight")}</Text>
               <View class="flex-row items-center gap-2">
-                <Button variant="outline" size="sm" onPress={() => adjustLineHeight(-0.15)}>
-                  -
-                </Button>
+                <IconButton
+                  icon="minus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.lineHeight")} -`}
+                  onPress={() => adjustLineHeight(-0.15)}
+                />
                 <Text class="text-sm text-foreground tabular-nums">
                   {props.settings.novelLineHeight.toFixed(2)}
                 </Text>
-                <Button variant="outline" size="sm" onPress={() => adjustLineHeight(0.15)}>
-                  +
-                </Button>
+                <IconButton
+                  icon="plus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.lineHeight")} +`}
+                  onPress={() => adjustLineHeight(0.15)}
+                />
               </View>
             </View>
 
             <View class="flex-row items-center justify-between gap-3">
               <Text class="text-sm font-medium text-foreground">{t("reader.novel.paragraphGap")}</Text>
               <View class="flex-row items-center gap-2">
-                <Button variant="outline" size="sm" onPress={() => adjustParagraphGap(-4)}>
-                  -
-                </Button>
+                <IconButton
+                  icon="minus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.paragraphGap")} -`}
+                  onPress={() => adjustParagraphGap(-4)}
+                />
                 <Text class="text-sm text-foreground tabular-nums">
                   {`${props.settings.novelParagraphGap}pt`}
                 </Text>
-                <Button variant="outline" size="sm" onPress={() => adjustParagraphGap(4)}>
-                  +
-                </Button>
+                <IconButton
+                  icon="plus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.paragraphGap")} +`}
+                  onPress={() => adjustParagraphGap(4)}
+                />
               </View>
             </View>
 
             <View class="flex-row items-center justify-between gap-3">
               <Text class="text-sm font-medium text-foreground">{t("reader.novel.horizontalPadding")}</Text>
               <View class="flex-row items-center gap-2">
-                <Button testID="novel-margin-dec" variant="outline" size="sm" onPress={() => adjustHorizontalPadding(-4)}>
-                  -
-                </Button>
+                <IconButton
+                  testID="novel-margin-dec"
+                  icon="minus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.horizontalPadding")} -`}
+                  onPress={() => adjustHorizontalPadding(-4)}
+                />
                 <Text testID="novel-margin-value" class="text-sm text-foreground tabular-nums">
                   {`${props.settings.novelHorizontalPadding}pt`}
                 </Text>
-                <Button testID="novel-margin-inc" variant="outline" size="sm" onPress={() => adjustHorizontalPadding(4)}>
-                  +
-                </Button>
+                <IconButton
+                  testID="novel-margin-inc"
+                  icon="plus"
+                  variant="outline"
+                  size="sm"
+                  accessibilityLabel={`${t("reader.novel.horizontalPadding")} +`}
+                  onPress={() => adjustHorizontalPadding(4)}
+                />
               </View>
             </View>
 

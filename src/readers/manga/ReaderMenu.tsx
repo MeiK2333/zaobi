@@ -1,4 +1,5 @@
 import { computed, Image, List, type ListRef, platform, Scroll, signal, Text, View, windowSize } from "nsh";
+import { titleBar } from "nsh/desktop";
 import { getCachedResolvedImage } from "../../core/bridge";
 import { t } from "../../core/i18n";
 import type { Chapter, ImageAsset, MangaPreferences, MediaItem } from "../../core/types";
@@ -96,15 +97,29 @@ export function ReaderMenu(props: ReaderMenuProps) {
         onPress={() => props.onStep(next() ? 1 : -1)} />
     );
   };
+  const hasTitleBar = () => platform.desktop && titleBar().height > 0;
   return (
     <View class="absolute inset-0" style={{ pointerEvents: "box-none" }}>
-      <Surface variant="flat" class="absolute inset-x-0 top-0 flex-row items-center gap-2 px-3 py-2 border-b border-border">
-        <Button variant="ghost" class={toggleClass} testID="manga-reader-back" onPress={props.onClose}>{t("common.back")}</Button>
-        <View class="flex-1">
-          <Text class="font-semibold text-foreground line-clamp-1">{props.item.title}</Text>
-          <Text class="text-muted-foreground line-clamp-1">{props.chapters[props.chapter]?.title ?? ""}</Text>
+      <Surface variant="flat" class="absolute inset-x-0 top-0 border-b border-border">
+        {hasTitleBar() ? (
+          <View desktop={{ windowDrag: true }} style={{ height: titleBar().height }} class="w-full" />
+        ) : null}
+        <View desktop={{ windowDrag: true }} class="flex-row items-center gap-2 px-3 py-2">
+          <Button
+            variant="ghost"
+            size={controlSize}
+            leadingIcon="chevron-left"
+            testID="manga-reader-back"
+            onPress={props.onClose}
+          >
+            {t("common.back")}
+          </Button>
+          <View class="flex-1 min-w-0">
+            <Text class="text-sm font-semibold text-foreground line-clamp-1">{props.item.title}</Text>
+            <Text class="text-xs text-muted-foreground line-clamp-1">{props.chapters[props.chapter]?.title ?? ""}</Text>
+          </View>
+          <IconButton icon="x" size={controlSize} accessibilityLabel={t("reader.manga.hide")} tooltip={<Tooltip text={t("reader.manga.hide")} />} onPress={props.onHide} />
         </View>
-        <IconButton icon="x" size={controlSize} accessibilityLabel={t("reader.manga.hide")} tooltip={<Tooltip text={t("reader.manga.hide")} />} onPress={props.onHide} />
       </Surface>
       <Surface variant="flat" class="absolute inset-x-0 bottom-0 items-center gap-2 px-3 py-2 border-t border-border">
         {image() ? <Image testID="manga-page-preview" src={image()!} class="absolute bottom-full left-0 right-0 mx-auto w-24 h-32"
@@ -118,19 +133,33 @@ export function ReaderMenu(props: ReaderMenuProps) {
               onChange={({ value }) => preview.set(value)}
               onChangeEnd={({ value }) => { preview.set(null); props.onSeek(value); }} />
           </View>
-          <Text class="text-foreground tabular-nums">{`${props.pages.length ? shownPage() + 1 : 0} / ${props.pages.length}`}</Text>
+          <Text class="text-xs text-foreground tabular-nums">{`${props.pages.length ? shownPage() + 1 : 0} / ${props.pages.length}`}</Text>
           {step(1)}
         </View>
-        {props.zoomed ? <Button variant="outline" class={toggleClass} onPress={props.onResetZoom}>{t("reader.manga.resetZoom")}</Button> : null}
+        {props.zoomed ? <Button variant="outline" size={controlSize} onPress={props.onResetZoom}>{t("reader.manga.resetZoom")}</Button> : null}
         <View class="w-full max-w-2xl flex-row items-center justify-center gap-2 flex-wrap">
-          <Button variant="ghost" class={toggleClass} disabled={props.chapter <= 0} onPress={() => props.onChapter(props.chapter - 1)}>
+          <Button variant="ghost" size={controlSize} disabled={props.chapter <= 0} onPress={() => props.onChapter(props.chapter - 1)}>
             {t("reader.novel.prevChapter")}
           </Button>
-          <IconButton icon="book-open" size={controlSize} testID="manga-directory" accessibilityLabel={t("reader.manga.directory")}
-            tooltip={<Tooltip text={t("reader.manga.directory")} />} onPress={() => setPanel("directory")} />
-          <IconButton icon="settings" size={controlSize} testID="manga-settings" accessibilityLabel={t("settings.title")}
-            tooltip={<Tooltip text={t("settings.title")} />} onPress={() => setPanel("settings")} />
-          <Button variant="ghost" class={toggleClass} disabled={props.chapter >= props.chapters.length - 1} onPress={() => props.onChapter(props.chapter + 1)}>
+          <Button
+            variant="ghost"
+            size={controlSize}
+            leadingIcon="book-open"
+            testID="manga-directory"
+            onPress={() => setPanel("directory")}
+          >
+            {t("reader.manga.directory")}
+          </Button>
+          <Button
+            variant="ghost"
+            size={controlSize}
+            leadingIcon="settings"
+            testID="manga-settings"
+            onPress={() => setPanel("settings")}
+          >
+            {t("settings.title")}
+          </Button>
+          <Button variant="ghost" size={controlSize} disabled={props.chapter >= props.chapters.length - 1} onPress={() => props.onChapter(props.chapter + 1)}>
             {t("reader.novel.nextChapter")}
           </Button>
         </View>

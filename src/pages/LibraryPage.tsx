@@ -1,10 +1,23 @@
 import { computed, Scroll, signal, View } from "nsh";
+import { CachedImage } from "../components/CachedImage";
+import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
 import { activeDownloadCount, downloadedMediaIdSet } from "../core/downloads";
 import { t } from "../core/i18n";
 import { libraryEntries, toggleLibraryItem } from "../core/store";
 import type { MediaItem } from "../core/types";
-import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface, Toggle } from "../ui";
-import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
+import {
+  Badge,
+  Button,
+  Dialog,
+  Empty,
+  IconButton,
+  ListItem,
+  PageContainer,
+  PageHeading,
+  Separator,
+  Surface,
+  Toggle,
+} from "../ui";
 
 export interface LibraryPageProps {
   onGoDiscover: () => void;
@@ -41,9 +54,27 @@ export function LibraryPage(props: LibraryPageProps) {
   }
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
-        <View class="flex-row flex-wrap items-center justify-between gap-3">
+    <View class="flex-1 w-full bg-background">
+      <PageHeading
+        title={t("library.title")}
+        end={
+          props.onOpenDownloads ? (
+            <Button
+              testID="library-open-downloads"
+              variant="outline"
+              size="sm"
+              leadingIcon="download"
+              onPress={props.onOpenDownloads}
+            >
+              {activeCount() > 0
+                ? t("library.downloadsActive", { count: activeCount() })
+                : t("library.downloadsButton")}
+            </Button>
+          ) : undefined
+        }
+      />
+      <Scroll class="flex-1 w-full">
+        <PageContainer>
           <View class="flex-row flex-wrap items-center gap-3">
             <CollectionFilters value={filter()} onChange={(next) => filter.set(next)} testIDPrefix="library-filter" />
             <Toggle
@@ -53,79 +84,75 @@ export function LibraryPage(props: LibraryPageProps) {
               onChange={({ pressed }) => onlyDownloaded.set(pressed)}
             />
           </View>
-          {props.onOpenDownloads ? (
-            <Button
-              testID="library-open-downloads"
-              variant={activeCount() > 0 ? "primary" : "outline"}
-              size="sm"
-              leadingIcon="download"
-              onPress={props.onOpenDownloads}
-            >
-              {activeCount() > 0
-                ? t("library.downloadsActive", { count: activeCount() })
-                : t("library.downloadsButton")}
-            </Button>
-          ) : null}
-        </View>
 
-        {filtered().length === 0 ? (
-          <Empty
-            icon="bookmark"
-            title={filtering() ? t("site.noMatches") : t("library.emptyTitle")}
-            description={filtering() ? undefined : t("library.emptyDescription")}
-            action={filtering() ? (
-              <Button
-                variant="outline"
-                onPress={() => {
-                  filter.set(allWorks);
-                  onlyDownloaded.set(false);
-                }}
-              >
-                {t("site.reset")}
-              </Button>
-            ) : (
-              <Button testID="library-go-discover" variant="outline" onPress={props.onGoDiscover}>
-                {t("library.goDiscover")}
-              </Button>
-            )}
-          />
-        ) : (
-          <Surface variant="card" class="p-2 gap-1">
-            {filtered().map((entry, idx) => {
-              const item = entry.item;
-              if (!item) return null;
-              return (
-                <View class="gap-1">
-                  {idx > 0 ? <Separator /> : null}
-                  <ListItem
-                    testID={`library-item-${item.id}`}
-                    leadingIcon={item.kind === "illustration" ? "image" : "book-open"}
-                    title={item.title}
-                    subtitle={item.authors.map((a) => a.name).join(" / ") || item.sourceId}
-                    trailing={
-                      <View class="flex-row items-center gap-2">
-                        {downloadedIds().has(item.id) ? (
-                          <Badge label={t("detail.downloaded")} tone="success" />
-                        ) : null}
-                        <Badge label={t(`media.${item.kind}`)} tone="neutral" />
-                        <Button
+          {filtered().length === 0 ? (
+            <Empty
+              icon="bookmark"
+              title={filtering() ? t("site.noMatches") : t("library.emptyTitle")}
+              description={filtering() ? undefined : t("library.emptyDescription")}
+              action={filtering() ? (
+                <Button
+                  variant="outline"
+                  onPress={() => {
+                    filter.set(allWorks);
+                    onlyDownloaded.set(false);
+                  }}
+                >
+                  {t("site.reset")}
+                </Button>
+              ) : (
+                <Button testID="library-go-discover" variant="outline" onPress={props.onGoDiscover}>
+                  {t("library.goDiscover")}
+                </Button>
+              )}
+            />
+          ) : (
+            <Surface variant="card" class="p-2 gap-1">
+              {filtered().map((entry, idx) => {
+                const item = entry.item;
+                if (!item) return null;
+                return (
+                  <View class="gap-1">
+                    {idx > 0 ? <Separator /> : null}
+                    <ListItem
+                      testID={`library-item-${item.id}`}
+                      leading={
+                        <CachedImage
+                          url={item.coverUrl}
+                          referer={item.coverReferer}
+                          class="w-11 h-16 rounded-md shrink-0"
+                          objectFit="cover"
+                        />
+                      }
+                      title={item.title}
+                      subtitle={item.authors.map((a) => a.name).join(" / ") || item.sourceId}
+                      trailing={
+                        <View class="flex-row items-center gap-1.5">
+                          {downloadedIds().has(item.id) ? (
+                            <Badge label={t("detail.downloaded")} tone="success" />
+                          ) : null}
+                          <Badge label={t(`media.${item.kind}`)} tone="neutral" />
+                        </View>
+                      }
+                      endAction={
+                        <IconButton
                           testID={`library-remove-${item.id}`}
-                          variant="destructive"
+                          icon="trash"
+                          variant="ghost"
                           size="sm"
+                          accessibilityLabel={t("gallery.button.delete")}
                           onPress={() => pendingRemove.set(item)}
-                        >
-                          {t("gallery.button.delete")}
-                        </Button>
-                      </View>
-                    }
-                    onPress={() => props.onSelectMedia?.(item)}
-                  />
-                </View>
-              );
-            })}
-          </Surface>
-        )}
-      </View>
+                        />
+                      }
+                      onPress={() => props.onSelectMedia?.(item)}
+                    />
+                  </View>
+                );
+              })}
+            </Surface>
+          )}
+        </PageContainer>
+      </Scroll>
 
       <Dialog
         role="alertdialog"
@@ -160,6 +187,6 @@ export function LibraryPage(props: LibraryPageProps) {
           </>
         }
       />
-    </Scroll>
+    </View>
   );
 }

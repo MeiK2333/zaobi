@@ -284,7 +284,7 @@ export function MangaReader(props: MangaReaderProps) {
   effect(() => {
     if (panel()) return;
     return keymap.bind({
-      m: toggleMenu, space: toggleMenu, "0": reset,
+      m: toggleMenu, space: () => step(1), "0": reset,
       escape: () => menu() ? dismiss() : props.onClose(),
       left: () => step(!strip() && settings().rtl ? 1 : -1),
       right: () => step(!strip() && settings().rtl ? -1 : 1),
@@ -325,7 +325,7 @@ export function MangaReader(props: MangaReaderProps) {
           onPanel={open => panel.set(open)} />
       ) : null}
       {notice() ? (
-        <View class="absolute inset-x-0 top-1/3 items-center" style={{ pointerEvents: "none" }}>
+        <View class="absolute inset-x-0 bottom-10 items-center" style={{ pointerEvents: "none" }}>
           <Toast title={notice()} onDismissRequest={() => notice.set("")} />
         </View>
       ) : null}

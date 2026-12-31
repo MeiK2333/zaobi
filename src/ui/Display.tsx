@@ -12,9 +12,12 @@ import {
   Text,
   token,
   View,
+  windowSize,
 } from "nsh";
 import { Button as BaseButton } from "nsh/base";
+import { titleBar } from "nsh/desktop";
 import { t } from "nsh/i18n";
+import { Button } from "./Button";
 import { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
 import { MOTION, motionDuration } from "./motion";
 
@@ -108,14 +111,134 @@ export function Separator(props: SeparatorProps) {
   );
 }
 
-/** Shared page heading with optional navigation actions in reading order. */
-export function PageHeading(props: { title: string; start?: JSX.Element; end?: JSX.Element }) {
+export interface PageHeadingProps {
+  title: string;
+  subtitle?: string;
+  width?: "wide" | "narrow" | "full";
+  /** Reserve desktop title bar inset when no wide sidebar is shown (e.g. fullscreen readers). */
+  fullscreen?: boolean;
+  onBack?: () => void;
+  backLabel?: string;
+  backTestID?: string;
+  start?: JSX.Element;
+  end?: JSX.Element;
+  class?: string;
+}
+
+/** Shared sticky page heading with unified back action, alignment axis, and desktop window drag. */
+export function PageHeading(props: PageHeadingProps) {
+  const maxW = () => {
+    if (props.width === "full") return "";
+    return props.width === "narrow" ? "max-w-2xl" : "max-w-5xl";
+  };
+  const padX = () => (platform.desktop || windowSize().width >= 640 ? "px-6" : "px-4");
+  const needsTitleBarSpacer = () =>
+    platform.desktop &&
+    titleBar().height > 0 &&
+    (Boolean(props.fullscreen) || windowSize().width < 768);
+
   return (
-    <View class="flex-row items-center gap-3 px-4 py-3">
-      {props.start}
-      <Text class="flex-1 text-xl font-semibold text-foreground">{props.title}</Text>
+    <View class={`w-full bg-background border-b border-border ${props.class ?? ""}`}>
+      {needsTitleBarSpacer() ? (
+        <View
+          desktop={{ windowDrag: true }}
+          style={{ height: titleBar().height }}
+          class="w-full"
+        />
+      ) : null}
+      <View
+        desktop={{ windowDrag: true }}
+        class={`w-full ${maxW()} self-center flex-row items-center gap-3 ${padX()} py-3`}
+      >
+        {props.start ??
+          (props.onBack ? (
+            <Button
+              testID={props.backTestID}
+              variant="ghost"
+              size={platform.desktop ? "md" : "lg"}
+              leadingIcon="chevron-left"
+              onPress={props.onBack}
+            >
+              {props.backLabel ?? t("common.back")}
+            </Button>
+          ) : null)}
+        <View class="flex-1 min-w-0 gap-0.5">
+          <Text class="text-xl font-semibold text-foreground line-clamp-1">{props.title}</Text>
+          {props.subtitle ? (
+            <Text class="text-xs text-muted-foreground line-clamp-1">{props.subtitle}</Text>
+          ) : null}
+        </View>
+        {props.end}
+      </View>
+    </View>
+  );
+}
+
+export interface PageContainerProps {
+  width?: "wide" | "narrow";
+  class?: string;
+  children?: JSX.Element;
+}
+
+/** Shared content container enforcing the two-tier width system and 4pt padding scale. */
+export function PageContainer(props: PageContainerProps) {
+  const maxW = () => (props.width === "narrow" ? "max-w-2xl" : "max-w-5xl");
+  const pad = () => (platform.desktop || windowSize().width >= 640 ? "px-6 py-6" : "px-4 py-4");
+  return (
+    <View class={`w-full ${maxW()} self-center ${pad()} gap-4 ${props.class ?? ""}`}>
+      {props.children}
+    </View>
+  );
+}
+
+export interface SectionHeadingProps {
+  title: string;
+  end?: JSX.Element;
+  class?: string;
+}
+
+/** Unified section label used across settings, detail, and management views. */
+export function SectionHeading(props: SectionHeadingProps) {
+  return (
+    <View class={`flex-row items-center justify-between gap-2 px-1 ${props.class ?? ""}`}>
+      <Text class="text-xs font-medium text-muted-foreground">{props.title}</Text>
       {props.end}
     </View>
+  );
+}
+
+export interface CardButtonProps {
+  testID?: string;
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
+  disabled?: boolean;
+  selected?: boolean;
+  class?: string;
+  children?: JSX.Element;
+  onPress?: () => void;
+}
+
+/** Semantic interactive card built on nsh/base Button for whole-card navigation. */
+export function CardButton(props: CardButtonProps) {
+  return (
+    <BaseButton
+      testID={props.testID}
+      accessibilityLabel={props.accessibilityLabel}
+      accessibilityHint={props.accessibilityHint}
+      disabled={props.disabled}
+      selected={props.selected}
+      onPress={props.onPress}
+      class={[
+        "bg-card border border-border rounded-xl transition-colors duration-150 motion-reduce:transition-none",
+        "hover:bg-accent/40 active:bg-accent/70 selected:bg-accent disabled:opacity-50",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        props.class ?? "",
+      ]
+        .filter(Boolean)
+        .join(" ")}
+    >
+      {props.children}
+    </BaseButton>
   );
 }
 
@@ -124,11 +247,15 @@ export interface ListItemProps {
   variant?: "default" | "entry";
   title: string;
   subtitle?: string;
+  leading?: JSX.Element;
   leadingIcon?: IconName;
   /** Brand image shown in place of `leadingIcon`; decorative, since the item's title names it. */
   leadingImage?: ImageAsset;
   trailingText?: string;
+  /** Non-interactive trailing content (e.g. badges) rendered inside the row. */
   trailing?: JSX.Element;
+  /** Interactive trailing control (e.g. IconButton, Button, Checkbox) rendered as a sibling outside BaseButton. */
+  endAction?: JSX.Element;
   selected?: boolean;
   disabled?: boolean;
   testID?: string;
@@ -142,8 +269,10 @@ export function ListItem(props: ListItemProps) {
     ? "bg-card border border-border px-4 py-4"
     : platform.desktop ? "min-h-9 px-3 py-2" : "min-h-12 px-4 py-3";
   const content = (
-    <View class="flex-1 flex-row items-center gap-3">
-      {props.leadingImage ? (
+    <View class="flex-1 flex-row items-center gap-3 min-w-0">
+      {props.leading ? (
+        props.leading
+      ) : props.leadingImage ? (
         <View class={entry ? "size-11 rounded-xl bg-accent overflow-hidden" : "size-5 rounded-md overflow-hidden"}>
           <Image
             src={props.leadingImage}
@@ -158,10 +287,10 @@ export function ListItem(props: ListItemProps) {
           <Icon name={props.leadingIcon} size={entry ? "lg" : "sm"} tone={entry || props.selected ? "primary" : "muted"} />
         </View>
       ) : null}
-      <View class="flex-1 gap-0.5">
-        <Text class={entry ? "text-base font-semibold text-foreground" : "text-sm font-medium text-foreground"}>{props.title}</Text>
+      <View class="flex-1 min-w-0 gap-0.5">
+        <Text class={entry ? "text-base font-semibold text-foreground line-clamp-1" : "text-sm font-medium text-foreground line-clamp-2"}>{props.title}</Text>
         {props.subtitle ? (
-          <Text class={entry ? "text-sm text-muted-foreground" : "text-xs text-muted-foreground"}>{props.subtitle}</Text>
+          <Text class={entry ? "text-sm text-muted-foreground line-clamp-1" : "text-xs text-muted-foreground line-clamp-1"}>{props.subtitle}</Text>
         ) : null}
       </View>
       {props.trailingText ? (
@@ -173,7 +302,7 @@ export function ListItem(props: ListItemProps) {
   );
 
   if (props.onPress) {
-    return (
+    const button = (
       <BaseButton
         testID={props.testID}
         accessibilityLabel={entry ? props.title : undefined}
@@ -182,11 +311,12 @@ export function ListItem(props: ListItemProps) {
         disabled={props.disabled}
         onPress={props.onPress}
         class={[
+          props.endAction ? "flex-1 min-w-0" : "",
           "flex-row items-center rounded-lg transition-colors duration-120 motion-reduce:transition-none",
           "hover:bg-accent/60 active:bg-accent selected:bg-accent disabled:opacity-50",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           rowPadding,
-          props.class ?? "",
+          props.endAction ? "" : (props.class ?? ""),
         ]
           .filter(Boolean)
           .join(" ")}
@@ -194,14 +324,24 @@ export function ListItem(props: ListItemProps) {
         {content}
       </BaseButton>
     );
+    if (props.endAction) {
+      return (
+        <View class={`flex-row items-center gap-2 ${props.class ?? ""}`}>
+          {button}
+          <View class="flex-row items-center gap-1.5 pr-1">{props.endAction}</View>
+        </View>
+      );
+    }
+    return button;
   }
 
   return (
     <View
       testID={props.testID}
-      class={`flex-row items-center rounded-lg ${rowPadding} ${props.class ?? ""}`}
+      class={`flex-row items-center gap-2 rounded-lg ${rowPadding} ${props.class ?? ""}`}
     >
       {content}
+      {props.endAction ? <View class="flex-row items-center gap-1.5">{props.endAction}</View> : null}
     </View>
   );
 }

@@ -1,4 +1,4 @@
-import { Image, List, Scroll, signal, Text, View } from "nsh";
+import { Image, List, platform, Scroll, signal, Text, View, windowSize } from "nsh";
 import appIcon from "../../assets/icon.png";
 import {
   clearResolvedImageCache,
@@ -15,6 +15,7 @@ import {
   Empty,
   Field,
   Input,
+  PageHeading,
   Separator,
   Surface,
   Tab,
@@ -46,19 +47,19 @@ export function SpikePage(props: SpikePageProps = {}) {
 
   return (
     <View class="flex-1 w-full bg-background">
-      <View class="w-full max-w-3xl self-center px-5 pt-5 pb-3 gap-4">
-        <View class="flex-row items-center justify-between gap-3">
-          <View class="gap-0.5 flex-1">
-            <Text class="text-2xl font-semibold text-foreground">{t("spike.title")}</Text>
-            <Text class="text-sm text-muted-foreground">{t("spike.subtitle")}</Text>
-          </View>
-          {props.onClose ? (
-            <Button testID="spike-close" variant="outline" size="sm" onPress={props.onClose}>
-              {t("common.back")}
-            </Button>
-          ) : null}
-        </View>
+      <PageHeading
+        title={t("spike.title")}
+        subtitle={t("spike.subtitle")}
+        width="narrow"
+        onBack={props.onClose}
+        backTestID="spike-close"
+      />
 
+      <View
+        class={`w-full max-w-2xl self-center pt-3 pb-2 ${
+          platform.desktop || windowSize().width >= 640 ? "px-6" : "px-4"
+        }`}
+      >
         <Tabs accessibilityLabel={t("spike.title")}>
           <Tab
             testID="spike-tab-cache"
@@ -83,7 +84,7 @@ export function SpikePage(props: SpikePageProps = {}) {
 
       <Separator />
 
-      <View class="flex-1 w-full max-w-3xl self-center">
+      <View class="flex-1 w-full max-w-2xl self-center">
         {activeTab() === "cache" ? (
           <CacheSpikePanel initialImage={props.initialImage} />
         ) : activeTab() === "list" ? (
@@ -395,56 +396,52 @@ function ZoomSpikePanel() {
           })}
         </Text>
 
-        <View class="flex-row items-center gap-2">
-          <Button
+        <ToggleGroup accessibilityLabel={t("spike.tab.zoom")}>
+          <Toggle
             testID="spike-zoom-1x"
-            variant={zoomScale() === 1 ? "primary" : "outline"}
-            size="sm"
-            onPress={() => setZoom(1)}
-          >
-            {t("spike.zoom.reset")}
-          </Button>
-          <Button
+            label={t("spike.zoom.reset")}
+            pressed={zoomScale() === 1}
+            onChange={() => setZoom(1)}
+          />
+          <Toggle
             testID="spike-zoom-2x"
-            variant={zoomScale() === 2 ? "primary" : "outline"}
-            size="sm"
-            onPress={() => setZoom(2)}
-          >
-            2×
-          </Button>
-          <Button
+            label="2×"
+            pressed={zoomScale() === 2}
+            onChange={() => setZoom(2)}
+          />
+          <Toggle
             testID="spike-zoom-3x"
-            variant={zoomScale() === 3 ? "primary" : "outline"}
-            size="sm"
-            onPress={() => setZoom(3)}
-          >
-            3×
-          </Button>
-        </View>
+            label="3×"
+            pressed={zoomScale() === 3}
+            onChange={() => setZoom(3)}
+          />
+        </ToggleGroup>
       </View>
 
-      <Scroll
-        testID="spike-zoom-scroll"
-        class="flex-1 w-full rounded-(--radius) bg-muted border border-border"
-        minimumZoomScale={1}
-        maximumZoomScale={4}
-        zoomScale={zoomScale()}
-        bouncesZoom
-        centerContent
-        onScroll={({ zoomScale: reported }) => liveZoom.set(reported)}
-      >
-        <View class="w-full items-center justify-center p-6 gap-3">
-          <Image
-            src={appIcon}
-            fadeDuration={0}
-            class="w-64 h-64 rounded-md"
-            style={{ objectFit: "contain" }}
-          />
-          <Text class="text-sm text-muted-foreground tabular-nums">
-            {t("spike.list.itemTitle", { index: ZOOM_PAGES[pageIndex()] })}
-          </Text>
-        </View>
-      </Scroll>
+      <Surface variant="muted" class="flex-1 w-full p-0 overflow-hidden">
+        <Scroll
+          testID="spike-zoom-scroll"
+          class="flex-1 w-full"
+          minimumZoomScale={1}
+          maximumZoomScale={4}
+          zoomScale={zoomScale()}
+          bouncesZoom
+          centerContent
+          onScroll={({ zoomScale: reported }) => liveZoom.set(reported)}
+        >
+          <View class="w-full items-center justify-center p-6 gap-3">
+            <Image
+              src={appIcon}
+              fadeDuration={0}
+              class="w-64 h-64 rounded-md"
+              style={{ objectFit: "contain" }}
+            />
+            <Text class="text-sm text-muted-foreground tabular-nums">
+              {t("spike.list.itemTitle", { index: ZOOM_PAGES[pageIndex()] })}
+            </Text>
+          </View>
+        </Scroll>
+      </Surface>
 
       <View class="flex-row items-center justify-between gap-3">
         <Button

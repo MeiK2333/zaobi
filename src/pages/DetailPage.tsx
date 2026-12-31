@@ -24,7 +24,22 @@ import type { Chapter, DownloadStatus, ImageAsset, MediaItem, NamedRef } from ".
 import { getSource } from "../sources/registry";
 import { rewritePixivImageUrl } from "../sources/pixivImage";
 import { ADULT_CONTENT_CONFIRMATION } from "../sources/types";
-import { Badge, Button, Checkbox, Empty, ListItem, Select, Spinner, Surface } from "../ui";
+import {
+  Badge,
+  Button,
+  CardButton,
+  Checkbox,
+  Empty,
+  IconButton,
+  ListItem,
+  PageContainer,
+  PageHeading,
+  SectionHeading,
+  Select,
+  Separator,
+  Spinner,
+  Surface,
+} from "../ui";
 
 export interface DetailPageProps {
   item: MediaItem;
@@ -457,17 +472,20 @@ export function DetailPage(props: DetailPageProps) {
   void loadDetail();
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-4xl self-center px-5 py-5 gap-5">
-        <View class="flex-row items-center justify-between gap-3">
-          <Button testID="detail-back" variant="outline" size="sm" onPress={props.onBack}>
-            {t("common.back")}
-          </Button>
+    <View class="flex-1 w-full bg-background">
+      <PageHeading
+        title={detailItem().title}
+        onBack={props.onBack}
+        backTestID="detail-back"
+        end={
           <View class="flex-row items-center gap-2">
             {refreshing() ? <Spinner /> : null}
             <Badge label={t(`media.${detailItem().kind}`)} tone="primary" />
           </View>
-        </View>
+        }
+      />
+      <Scroll class="flex-1 w-full">
+        <PageContainer>
 
         <Surface variant="card" class="flex-row flex-wrap gap-4">
           <CachedImage
@@ -678,9 +696,7 @@ export function DetailPage(props: DetailPageProps) {
           )
         ) : detailItem().kind === "illustration" ? (
           <View class="gap-3">
-            <Text class="text-sm font-medium text-muted-foreground">
-              {t("detail.imagesHeading", { count: images().length })}
-            </Text>
+            <SectionHeading title={t("detail.imagesHeading", { count: images().length })} />
             <List
               viewport="parent"
               class="w-full"
@@ -713,13 +729,44 @@ export function DetailPage(props: DetailPageProps) {
                     const task = mediaTasks().get(taskId);
                     const checked = selectedIds().has(taskId);
                     return (
-                      <Surface variant="card" class="flex-1 min-w-0 p-2 gap-2">
-                        <CachedImage
-                          url={entry.img.thumbUrl ?? entry.img.url}
-                          referer={entry.img.referer ?? detailItem().coverReferer}
-                          class="w-full h-36 rounded-md"
-                          objectFit="cover"
-                        />
+                      <View class="flex-1 min-w-0 gap-1.5">
+                        <CardButton
+                          testID={`detail-image-${entry.idx}`}
+                          accessibilityLabel={`#${entry.idx + 1}`}
+                          selected={selectMode() && checked}
+                          class="w-full p-2 gap-2"
+                          onPress={() => {
+                            if (selectMode()) {
+                              toggleSelected(taskId, entry.idx);
+                            } else {
+                              props.onOpenIllustrationViewer(detailItem(), images(), entry.idx);
+                            }
+                          }}
+                        >
+                          <View class="w-full gap-1.5">
+                            <CachedImage
+                              url={entry.img.thumbUrl ?? entry.img.url}
+                              referer={entry.img.referer ?? detailItem().coverReferer}
+                              class="w-full h-36 rounded-md"
+                              objectFit="cover"
+                            />
+                            <View class="flex-row items-center justify-between gap-1.5">
+                              <Text class="text-xs font-medium text-foreground tabular-nums">
+                                {`#${entry.idx + 1}`}
+                              </Text>
+                              {task ? (
+                                <Badge
+                                  label={
+                                    task.status === "completed"
+                                      ? t("detail.downloaded")
+                                      : t(`settings.downloads.status.${task.status}`)
+                                  }
+                                  tone={taskStatusTone(task.status)}
+                                />
+                              ) : null}
+                            </View>
+                          </View>
+                        </CardButton>
                         {selectMode() ? (
                           <Checkbox
                             testID={`detail-image-select-${entry.idx}`}
@@ -727,40 +774,19 @@ export function DetailPage(props: DetailPageProps) {
                             label={`#${entry.idx + 1}`}
                             onChange={() => toggleSelected(taskId, entry.idx)}
                           />
-                        ) : (
-                          <View class="flex-row items-center justify-between gap-1.5">
-                            <Button
-                              variant="outline"
+                        ) : !task ? (
+                          <View class="flex-row justify-end">
+                            <IconButton
+                              testID={`detail-image-download-${entry.idx}`}
+                              icon="download"
+                              variant="ghost"
                               size="sm"
-                              onPress={() =>
-                                props.onOpenIllustrationViewer(detailItem(), images(), entry.idx)
-                              }
-                            >
-                              {`#${entry.idx + 1}`}
-                            </Button>
-                            {task ? (
-                              <Badge
-                                label={
-                                  task.status === "completed"
-                                    ? t("detail.downloaded")
-                                    : t(`settings.downloads.status.${task.status}`)
-                                }
-                                tone={taskStatusTone(task.status)}
-                              />
-                            ) : (
-                              <Button
-                                testID={`detail-image-download-${entry.idx}`}
-                                variant="ghost"
-                                size="sm"
-                                leadingIcon="download"
-                                onPress={() => void handleDownloadSingleIllustration(entry.idx)}
-                              >
-                                {t("detail.download")}
-                              </Button>
-                            )}
+                              accessibilityLabel={t("detail.download")}
+                              onPress={() => void handleDownloadSingleIllustration(entry.idx)}
+                            />
                           </View>
-                        )}
-                      </Surface>
+                        ) : null}
+                      </View>
                     );
                   })}
                 </View>
@@ -780,32 +806,32 @@ export function DetailPage(props: DetailPageProps) {
           />
         ) : (
           <View class="gap-2">
-            <View class="flex-row flex-wrap items-center justify-between gap-2">
-              <Text class="text-sm font-medium text-muted-foreground">
-                {t("detail.chaptersHeading", { count: chapters().length })}
-              </Text>
-              {chapters().length > 1 ? (
-                <View class="flex-row flex-wrap items-center gap-2">
-                  {segmentOptions().length > 0 ? (
-                    <Select
-                      accessibilityLabel={t("detail.segmentLabel")}
-                      testID="detail-chapter-segment"
-                      items={segmentOptions()}
-                      value={chapterSegment()}
-                      onChange={({ value }) => chapterSegment.set(value ?? "all")}
-                    />
-                  ) : null}
-                  <Button
-                    testID="detail-chapter-order"
-                    variant="outline"
-                    size="sm"
-                    onPress={() => chaptersReversed.update((v) => !v)}
-                  >
-                    {chaptersReversed() ? t("detail.orderDesc") : t("detail.orderAsc")}
-                  </Button>
-                </View>
-              ) : null}
-            </View>
+            <SectionHeading
+              title={t("detail.chaptersHeading", { count: chapters().length })}
+              end={
+                chapters().length > 1 ? (
+                  <View class="flex-row flex-wrap items-center gap-2">
+                    {segmentOptions().length > 0 ? (
+                      <Select
+                        accessibilityLabel={t("detail.segmentLabel")}
+                        testID="detail-chapter-segment"
+                        items={segmentOptions()}
+                        value={chapterSegment()}
+                        onChange={({ value }) => chapterSegment.set(value ?? "all")}
+                      />
+                    ) : null}
+                    <Button
+                      testID="detail-chapter-order"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => chaptersReversed.update((v) => !v)}
+                    >
+                      {chaptersReversed() ? t("detail.orderDesc") : t("detail.orderAsc")}
+                    </Button>
+                  </View>
+                ) : undefined
+              }
+            />
             <Surface variant="card" class="p-2">
               <List
                 viewport="parent"
@@ -814,7 +840,7 @@ export function DetailPage(props: DetailPageProps) {
                 estimatedItemSize={platform.desktop ? 44 : 56}
                 keyExtractor={(entry) => entry.chapter.id}
               >
-                {(entry) => {
+                {(entry, rowIdx) => {
                   const task = computed(() => mediaTasks().get(entry().chapter.id));
                   const hasTask = computed(() => task() !== undefined);
                   const isCompleted = computed(() => task()?.status === "completed");
@@ -826,7 +852,8 @@ export function DetailPage(props: DetailPageProps) {
                       lastSelectedIdx() !== entry().origIndex,
                   );
                   return (
-                    <View class="border-b border-border py-0.5">
+                    <View class="gap-1">
+                      {rowIdx() > 0 ? <Separator /> : null}
                       <ListItem
                         testID={`detail-chapter-${entry().origIndex}`}
                         leadingIcon={selectMode() ? undefined : "book-open"}
@@ -837,10 +864,27 @@ export function DetailPage(props: DetailPageProps) {
                         })()}
                         trailing={
                           selectMode() ? (
+                            isCompleted() ? (
+                              <Badge label={t("detail.downloaded")} tone="success" />
+                            ) : undefined
+                          ) : hasTask() ? (
+                            <Badge
+                              label={(() => {
+                                const cur = task();
+                                if (!cur) return "";
+                                if (cur.status === "completed") return t("detail.downloaded");
+                                if (cur.total > 0 && cur.status === "downloading") {
+                                  return `${cur.progress}/${cur.total}`;
+                                }
+                                return t(`settings.downloads.status.${cur.status}`);
+                              })()}
+                              tone={task() ? taskStatusTone(task()!.status) : "neutral"}
+                            />
+                          ) : undefined
+                        }
+                        endAction={
+                          selectMode() ? (
                             <View class="flex-row items-center gap-2">
-                              {isCompleted() ? (
-                                <Badge label={t("detail.downloaded")} tone="success" />
-                              ) : null}
                               {showRangeBtn() ? (
                                 <Button
                                   testID={`detail-chapter-range-${entry().origIndex}`}
@@ -860,34 +904,17 @@ export function DetailPage(props: DetailPageProps) {
                                 }
                               />
                             </View>
-                          ) : (
-                            <View class="flex-row items-center gap-2">
-                              {hasTask() ? (
-                                <Badge
-                                  label={(() => {
-                                    const cur = task();
-                                    if (!cur) return "";
-                                    if (cur.status === "completed") return t("detail.downloaded");
-                                    if (cur.total > 0 && cur.status === "downloading") {
-                                      return `${cur.progress}/${cur.total}`;
-                                    }
-                                    return t(`settings.downloads.status.${cur.status}`);
-                                  })()}
-                                  tone={task() ? taskStatusTone(task()!.status) : "neutral"}
-                                />
-                              ) : (
-                                <Button
-                                  testID={`detail-chapter-download-${entry().origIndex}`}
-                                  variant="ghost"
-                                  size="sm"
-                                  leadingIcon="download"
-                                  onPress={() => void handleDownloadChapter(entry().chapter)}
-                                >
-                                  {t("detail.download")}
-                                </Button>
-                              )}
-                            </View>
-                          )
+                          ) : !hasTask() ? (
+                            <Button
+                              testID={`detail-chapter-download-${entry().origIndex}`}
+                              variant="ghost"
+                              size="sm"
+                              leadingIcon="download"
+                              onPress={() => void handleDownloadChapter(entry().chapter)}
+                            >
+                              {t("detail.download")}
+                            </Button>
+                          ) : undefined
                         }
                         onPress={() => {
                           if (selectMode()) {
@@ -908,7 +935,8 @@ export function DetailPage(props: DetailPageProps) {
             </Surface>
           </View>
         )}
-      </View>
-    </Scroll>
+        </PageContainer>
+      </Scroll>
+    </View>
   );
 }

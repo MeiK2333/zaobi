@@ -3,7 +3,7 @@ import { localePreference, setLocalePreference, t } from "../core/i18n";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
 import { Button, IconButton } from "./Button";
 import { Checkbox, Select, Switch } from "./Controls";
-import { Badge, Empty, ListItem, PageHeading, Separator, Skeleton, Spinner, Surface } from "./Display";
+import { Badge, Empty, ListItem, PageContainer, PageHeading, Separator, Skeleton, Spinner, Surface } from "./Display";
 import { Field, Input, Textarea } from "./Input";
 import { Dialog, Menu, MenuItem, MenuSeparator, Popover, Sheet, Submenu, Toast, Tooltip } from "./Overlays";
 import { Tab, Tabs, Toggle, ToggleGroup } from "./Tabs";
@@ -31,19 +31,16 @@ export function Gallery(props: GalleryProps = {}) {
   ];
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-2xl self-center px-5 py-6 gap-6">
-        <View class="flex-row items-center justify-between gap-3">
-          <View class="gap-0.5">
-            <Text class="text-2xl font-semibold text-foreground">{t("gallery.title")}</Text>
-            <Text class="text-sm text-muted-foreground">{t("gallery.subtitle")}</Text>
-          </View>
-          {props.onClose ? (
-            <Button testID="gallery-close" variant="outline" size="sm" onPress={props.onClose}>
-              {t("common.back")}
-            </Button>
-          ) : null}
-        </View>
+    <View class="flex-1 w-full bg-background">
+      <PageHeading
+        title={t("gallery.title")}
+        subtitle={t("gallery.subtitle")}
+        width="narrow"
+        onBack={props.onClose}
+        backTestID="gallery-close"
+      />
+      <Scroll class="flex-1 w-full">
+        <PageContainer width="narrow" class="gap-6">
 
         <Section title={t("gallery.section.language")}>
           <ToggleGroup accessibilityLabel={t("language.label")}>
@@ -347,7 +344,8 @@ export function Gallery(props: GalleryProps = {}) {
             }
           />
         </Section>
-      </View>
+        </PageContainer>
+      </Scroll>
 
       <Dialog
         testID="gallery-dialog"
@@ -385,7 +383,7 @@ export function Gallery(props: GalleryProps = {}) {
           {t("common.done")}
         </Button>
       </Sheet>
-    </Scroll>
+    </View>
   );
 }
 

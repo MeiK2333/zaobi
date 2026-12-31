@@ -1,11 +1,12 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { computed, effect, keymap, platform, Scroll, signal, Text, View, windowSize } from "nsh";
+import { titleBar } from "nsh/desktop";
 import { CachedImage } from "../../components/CachedImage";
 import { saveCachedImage, type ResolvedImage } from "../../core/bridge";
 import { applyOfflineIllustrationOverrides } from "../../core/downloads";
 import { t } from "../../core/i18n";
 import { isMediaInLibrary, recordReadHistory, toggleLibraryItem } from "../../core/store";
 import type { ImageAsset, MediaItem, NamedRef } from "../../core/types";
-import { Button, Separator, Surface } from "../../ui";
+import { Button, IconButton, Surface, Toast, Toggle, ToggleGroup, Tooltip } from "../../ui";
 
 export interface IllustrationViewerProps {
   item: MediaItem;
@@ -22,6 +23,7 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
   const useOriginal = signal(false);
   const zoomScale = signal(1);
   const liveZoom = signal(1);
+  const menu = signal(false);
   const currentResolved = signal<ResolvedImage | null>(null);
   const notice = signal<string | null>(null);
 
@@ -37,18 +39,47 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
   });
   const isZoomed = () => liveZoom() > 1.05;
   const saved = () => isMediaInLibrary(props.item.id);
+  const controlSize = platform.desktop ? "md" : "lg";
+  const hasTitleBar = () => platform.desktop && titleBar().height > 0;
 
-  function goTo(nextIdx: number) {
-    if (nextIdx < 0 || nextIdx >= resolvedImages().length) return;
-    index.set(nextIdx);
+  function toggleMenu() {
+    menu.update((v) => !v);
+  }
+
+  function resetZoom() {
     zoomScale.set(1);
     liveZoom.set(1);
+  }
+
+  function goTo(nextIdx: number) {
+    if (isZoomed() || nextIdx < 0 || nextIdx >= resolvedImages().length) return;
+    index.set(nextIdx);
+    resetZoom();
     notice.set(null);
     void recordReadHistory({
       item: props.item,
       position: { kind: "illustration", index: nextIdx },
     }).catch(() => undefined);
   }
+
+  effect(() => {
+    if (!notice()) return;
+    const timer = setTimeout(() => notice.set(null), 2800);
+    return () => clearTimeout(timer);
+  });
+
+  effect(() =>
+    keymap.bind({
+      m: toggleMenu,
+      space: () => goTo(index() + 1),
+      "0": resetZoom,
+      escape: () => (menu() ? menu.set(false) : props.onClose()),
+      left: () => goTo(index() - 1),
+      right: () => goTo(index() + 1),
+      pageup: () => goTo(index() - 1),
+      pagedown: () => goTo(index() + 1),
+    }),
+  );
 
   async function handleSaveOriginal() {
     const resolved = currentResolved();
@@ -77,150 +108,182 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
 
   return (
     <View class="flex-1 w-full bg-background">
-      <View class="px-4 py-3 flex-row flex-wrap items-center justify-between gap-2 bg-card border-b border-border">
-        <View class="flex-row items-center gap-2 flex-1">
-          <Button testID="illustration-viewer-back" variant="outline" size="sm" onPress={props.onClose}>
-            {t("common.back")}
-          </Button>
-          <Text class="text-sm font-semibold text-foreground flex-1 line-clamp-1">
-            {props.item.title}
-          </Text>
-          <Text testID="illustration-counter" class="text-xs text-muted-foreground tabular-nums">
-            {`${index() + 1} / ${Math.max(1, resolvedImages().length)}`}
-          </Text>
-        </View>
-
-        <View class="flex-row flex-wrap items-center gap-2">
-          {currentAsset()?.originalUrl ? (
-            <Button
-              testID="illustration-toggle-original"
-              variant={useOriginal() ? "primary" : "outline"}
-              size="sm"
-              onPress={() => useOriginal.update((v) => !v)}
-            >
-              {useOriginal() ? t("reader.illustration.originalActive") : t("reader.illustration.switchOriginal")}
-            </Button>
-          ) : null}
-          <Button
-            testID="illustration-save-btn"
-            variant="outline"
-            size="sm"
-            leadingIcon="download"
-            disabled={!currentResolved()}
-            onPress={() => void handleSaveOriginal()}
-          >
-            {t("reader.illustration.saveOriginal")}
-          </Button>
-          <Button
-            testID="illustration-library-btn"
-            variant={saved() ? "secondary" : "primary"}
-            size="sm"
-            leadingIcon="bookmark"
-            onPress={() => void toggleLibraryItem(props.item)}
-          >
-            {saved() ? t("detail.inLibrary") : t("detail.addToLibrary")}
-          </Button>
-        </View>
-      </View>
-
       <Scroll
         testID="illustration-zoom-scroll"
+        accessibilityLabel={t("reader.manga.menu")}
         class="flex-1 w-full bg-background"
         minimumZoomScale={1}
         maximumZoomScale={4}
         zoomScale={zoomScale()}
         bouncesZoom
         centerContent
+        onPress={toggleMenu}
         onScroll={({ zoomScale: reported }) => liveZoom.set(reported)}
       >
-        <View class="w-full items-center justify-center p-4">
+        <View
+          class="w-full items-center justify-center p-4"
+          style={{ minHeight: Math.max(320, windowSize().height) }}
+        >
           <CachedImage
             url={activeUrl()}
             referer={currentAsset()?.referer ?? props.item.coverReferer}
-            class="w-full max-w-3xl h-[560px] rounded-md"
+            class="w-full max-w-5xl rounded-md"
+            style={{ height: Math.max(280, windowSize().height - 32) }}
             objectFit="contain"
             onResolved={(info) => currentResolved.set(info)}
           />
         </View>
       </Scroll>
 
-      {notice() ? (
-        <Surface variant="muted" class="mx-4 mb-2 py-2 px-3">
-          <Text class="text-xs text-foreground">{notice()}</Text>
-        </Surface>
+      {menu() ? (
+        <View class="absolute inset-0" style={{ pointerEvents: "box-none" }}>
+          <Surface variant="flat" class="absolute inset-x-0 top-0 border-b border-border">
+            {hasTitleBar() ? (
+              <View desktop={{ windowDrag: true }} style={{ height: titleBar().height }} class="w-full" />
+            ) : null}
+            <View
+              desktop={{ windowDrag: true }}
+              class="flex-row flex-wrap items-center justify-between gap-2 px-3 py-2"
+            >
+              <View class="flex-row items-center gap-2 flex-1 min-w-0">
+                <Button
+                  testID="illustration-viewer-back"
+                  variant="ghost"
+                  size={controlSize}
+                  leadingIcon="chevron-left"
+                  onPress={props.onClose}
+                >
+                  {t("common.back")}
+                </Button>
+                <View class="flex-1 min-w-0">
+                  <Text class="text-sm font-semibold text-foreground line-clamp-1">
+                    {props.item.title}
+                  </Text>
+                  <Text testID="illustration-counter" class="text-xs text-muted-foreground tabular-nums">
+                    {`${index() + 1} / ${Math.max(1, resolvedImages().length)}`}
+                  </Text>
+                </View>
+              </View>
+
+              <IconButton
+                icon="x"
+                size={controlSize}
+                testID="illustration-menu-hide"
+                accessibilityLabel={t("reader.manga.hide")}
+                tooltip={<Tooltip text={t("reader.manga.hide")} />}
+                onPress={() => menu.set(false)}
+              />
+            </View>
+          </Surface>
+
+          <Surface variant="flat" class="absolute inset-x-0 bottom-0 items-center gap-2 px-3 py-2 border-t border-border">
+            <View class="w-full max-w-2xl flex-row items-center justify-between gap-2">
+              <Button
+                testID="illustration-prev"
+                variant="ghost"
+                size={controlSize}
+                leadingIcon="chevron-left"
+                disabled={isZoomed() || index() <= 0}
+                onPress={() => goTo(index() - 1)}
+              >
+                {t("reader.prevPage")}
+              </Button>
+
+              <ToggleGroup accessibilityLabel={t("reader.manga.resetZoom")}>
+                <Toggle
+                  label="1×"
+                  pressed={zoomScale() === 1}
+                  onChange={() => {
+                    zoomScale.set(1);
+                    liveZoom.set(1);
+                  }}
+                />
+                <Toggle
+                  label="2×"
+                  pressed={zoomScale() === 2}
+                  onChange={() => {
+                    zoomScale.set(2);
+                    liveZoom.set(2);
+                  }}
+                />
+              </ToggleGroup>
+
+              <Button
+                testID="illustration-next"
+                variant="ghost"
+                size={controlSize}
+                trailingIcon="chevron-right"
+                disabled={isZoomed() || index() >= resolvedImages().length - 1}
+                onPress={() => goTo(index() + 1)}
+              >
+                {t("reader.nextPage")}
+              </Button>
+            </View>
+
+            <View class="w-full max-w-2xl flex-row flex-wrap items-center justify-center gap-2">
+              {currentAsset()?.originalUrl ? (
+                <Button
+                  testID="illustration-toggle-original"
+                  variant={useOriginal() ? "secondary" : "ghost"}
+                  size={controlSize}
+                  leadingIcon="image"
+                  onPress={() => useOriginal.update((v) => !v)}
+                >
+                  {useOriginal() ? t("reader.illustration.originalActive") : t("reader.illustration.switchOriginal")}
+                </Button>
+              ) : null}
+              <Button
+                testID="illustration-save-btn"
+                variant="ghost"
+                size={controlSize}
+                leadingIcon="download"
+                disabled={!currentResolved()}
+                onPress={() => void handleSaveOriginal()}
+              >
+                {t("reader.illustration.saveOriginal")}
+              </Button>
+              <Button
+                testID="illustration-library-btn"
+                variant={saved() ? "secondary" : "ghost"}
+                size={controlSize}
+                leadingIcon="bookmark"
+                onPress={() => void toggleLibraryItem(props.item)}
+              >
+                {saved() ? t("detail.inLibrary") : t("detail.addToLibrary")}
+              </Button>
+            </View>
+
+            {props.item.authors.length > 0 || props.item.tags.length > 0 ? (
+              <View class="w-full max-w-2xl flex-row flex-wrap items-center justify-center gap-1.5">
+                {props.item.authors.map((author) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onPress={() => props.onSelectAuthor?.(author)}
+                  >
+                    {author.name}
+                  </Button>
+                ))}
+                {props.item.tags.slice(0, 6).map((tag) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onPress={() => props.onSelectTag?.(tag)}
+                  >
+                    {`#${tag.name}`}
+                  </Button>
+                ))}
+              </View>
+            ) : null}
+          </Surface>
+        </View>
       ) : null}
 
-      <Separator />
-
-      <View class="px-4 py-2.5 gap-2 bg-card">
-        <View class="flex-row items-center justify-between gap-2">
-          <Button
-            testID="illustration-prev"
-            variant="outline"
-            size="sm"
-            disabled={isZoomed() || index() <= 0}
-            onPress={() => goTo(index() - 1)}
-          >
-            {t("reader.prevPage")}
-          </Button>
-
-          <View class="flex-row items-center gap-1.5">
-            <Button
-              variant={zoomScale() === 1 ? "primary" : "ghost"}
-              size="sm"
-              onPress={() => {
-                zoomScale.set(1);
-                liveZoom.set(1);
-              }}
-            >
-              1×
-            </Button>
-            <Button
-              variant={zoomScale() === 2 ? "primary" : "ghost"}
-              size="sm"
-              onPress={() => {
-                zoomScale.set(2);
-                liveZoom.set(2);
-              }}
-            >
-              2×
-            </Button>
-          </View>
-
-          <Button
-            testID="illustration-next"
-            variant="outline"
-            size="sm"
-            disabled={isZoomed() || index() >= resolvedImages().length - 1}
-            onPress={() => goTo(index() + 1)}
-          >
-            {t("reader.nextPage")}
-          </Button>
+      {notice() ? (
+        <View class="absolute inset-x-0 bottom-10 items-center" style={{ pointerEvents: "none" }}>
+          <Toast title={notice()!} onDismissRequest={() => notice.set(null)} />
         </View>
-
-        {props.item.authors.length > 0 || props.item.tags.length > 0 ? (
-          <View class="flex-row flex-wrap items-center gap-1.5">
-            {props.item.authors.map((author) => (
-              <Button
-                variant="secondary"
-                size="sm"
-                onPress={() => props.onSelectAuthor?.(author)}
-              >
-                {author.name}
-              </Button>
-            ))}
-            {props.item.tags.slice(0, 6).map((tag) => (
-              <Button
-                variant="ghost"
-                size="sm"
-                onPress={() => props.onSelectTag?.(tag)}
-              >
-                {`#${tag.name}`}
-              </Button>
-            ))}
-          </View>
-        ) : null}
-      </View>
+      ) : null}
     </View>
   );
 }

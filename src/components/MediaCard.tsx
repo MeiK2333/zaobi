@@ -3,7 +3,7 @@ import { ImageCache } from "../core/bridge";
 import { t } from "../core/i18n";
 import type { MediaItem } from "../core/types";
 import { rewritePixivImageUrl } from "../sources/pixivImage";
-import { Badge, Button, Surface } from "../ui";
+import { Badge, CardButton } from "../ui";
 import { CachedImage } from "./CachedImage";
 
 export interface MediaCardProps {
@@ -17,8 +17,14 @@ export function MediaCard(props: MediaCardProps) {
     props.item.authors.map((a) => a.name).join(" / ") || props.item.sourceId;
 
   return (
-    <Surface variant="card" class="flex-1 p-2.5 gap-2 justify-between">
-      <View class="gap-2">
+    <CardButton
+      testID={props.testID ?? `media-card-${props.item.id}`}
+      accessibilityLabel={props.item.title}
+      accessibilityHint={subtitle()}
+      class="flex-1 w-full p-2.5 gap-2"
+      onPress={() => props.onPress(props.item)}
+    >
+      <View class="w-full gap-2">
         <CachedImage
           url={props.item.coverUrl}
           referer={props.item.coverReferer}
@@ -35,15 +41,7 @@ export function MediaCard(props: MediaCardProps) {
           </Text>
         </View>
       </View>
-      <Button
-        testID={props.testID ?? `media-card-${props.item.id}`}
-        variant="outline"
-        size="sm"
-        onPress={() => props.onPress(props.item)}
-      >
-        {t("detail.openWork")}
-      </Button>
-    </Surface>
+    </CardButton>
   );
 }
 

@@ -1,4 +1,4 @@
-import { effect, signal, View } from "nsh";
+import { effect, platform, signal, View, windowSize } from "nsh";
 import { invalidateDiscover } from "../core/discoverStore";
 import { t } from "../core/i18n";
 import { manhuabikaSession } from "../core/manhuabikaSession";
@@ -34,9 +34,14 @@ export function SitePage(props: {
     <View class="flex-1 w-full bg-background">
       <PageHeading
         title={props.site.name}
-        start={<Button variant="ghost" size="lg" onPress={props.onBack}>{t("common.back")}</Button>}
+        onBack={props.onBack}
         end={hasSettings() ? (
-          <IconButton icon="settings" size="lg" accessibilityLabel={settingsLabel()} onPress={props.onSettings} />
+          <IconButton
+            icon="settings"
+            size={platform.desktop ? "md" : "lg"}
+            accessibilityLabel={settingsLabel()}
+            onPress={props.onSettings}
+          />
         ) : undefined}
       />
       {manhuabikaLoginRequired() ? (
@@ -51,16 +56,22 @@ export function SitePage(props: {
           }
         />
       ) : ids.length > 1 ? (
-        <Tabs accessibilityLabel={t("site.sections")} class="mx-4">
-          {ids.map((id) => (
-            <Tab
-              class="flex-1"
-              label={t(`media.${getSource(id)!.kinds[0]}`)}
-              selected={section() === id}
-              onPress={() => { section.set(id); }}
-            />
-          ))}
-        </Tabs>
+        <View
+          class={`w-full max-w-5xl self-center pt-3 ${
+            platform.desktop || windowSize().width >= 640 ? "px-6" : "px-4"
+          }`}
+        >
+          <Tabs accessibilityLabel={t("site.sections")}>
+            {ids.map((id) => (
+              <Tab
+                class="flex-1"
+                label={t(`media.${getSource(id)!.kinds[0]}`)}
+                selected={section() === id}
+                onPress={() => { section.set(id); }}
+              />
+            ))}
+          </Tabs>
+        </View>
       ) : null}
       {manhuabikaLoginRequired() ? null : renderSection(section())}
     </View>

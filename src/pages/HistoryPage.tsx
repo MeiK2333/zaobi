@@ -1,10 +1,23 @@
 import { computed, Scroll, signal, View } from "nsh";
+import { CachedImage } from "../components/CachedImage";
+import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
 import { downloadedMediaIdSet } from "../core/downloads";
 import { t } from "../core/i18n";
 import { clearReadHistory, historyEntries, removeHistoryEntry } from "../core/store";
 import type { MediaItem, ReadHistoryEntry } from "../core/types";
-import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface, Toggle } from "../ui";
-import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
+import {
+  Badge,
+  Button,
+  Dialog,
+  Empty,
+  IconButton,
+  ListItem,
+  PageContainer,
+  PageHeading,
+  Separator,
+  Surface,
+  Toggle,
+} from "../ui";
 
 export interface HistoryPageProps {
   onGoDiscover: () => void;
@@ -63,9 +76,25 @@ export function HistoryPage(props: HistoryPageProps) {
   }
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
-        <View class="flex-row flex-wrap items-center justify-between gap-3">
+    <View class="flex-1 w-full bg-background">
+      <PageHeading
+        title={t("history.title")}
+        end={
+          !filtering() && historyEntries().length > 0 ? (
+            <Button
+              testID="history-clear-all"
+              variant="outline"
+              size="sm"
+              leadingIcon="trash"
+              onPress={() => clearDialogOpen.set(true)}
+            >
+              {t("history.clearAll")}
+            </Button>
+          ) : undefined
+        }
+      />
+      <Scroll class="flex-1 w-full">
+        <PageContainer>
           <View class="flex-row flex-wrap items-center gap-3">
             <CollectionFilters value={filter()} onChange={(next) => filter.set(next)} testIDPrefix="history-filter" />
             <Toggle
@@ -75,77 +104,75 @@ export function HistoryPage(props: HistoryPageProps) {
               onChange={({ pressed }) => onlyDownloaded.set(pressed)}
             />
           </View>
-          {!filtering() && historyEntries().length > 0 ? (
-            <Button
-              testID="history-clear-all"
-              variant="destructive"
-              size="sm"
-              leadingIcon="trash"
-              onPress={() => clearDialogOpen.set(true)}
-            >
-              {t("history.clearAll")}
-            </Button>
-          ) : null}
-        </View>
 
-        {filtered().length === 0 ? (
-          <Empty
-            icon="clock"
-            title={filtering() ? t("site.noMatches") : t("history.emptyTitle")}
-            description={filtering() ? undefined : t("history.emptyDescription")}
-            action={filtering() ? (
-              <Button
-                variant="outline"
-                onPress={() => {
-                  filter.set(allWorks);
-                  onlyDownloaded.set(false);
-                }}
-              >
-                {t("site.reset")}
-              </Button>
-            ) : (
-              <Button testID="history-go-discover" variant="outline" onPress={props.onGoDiscover}>
-                {t("library.goDiscover")}
-              </Button>
-            )}
-          />
-        ) : (
-          <Surface variant="card" class="p-2 gap-1">
-            {filtered().map((entry, idx) => {
-              const item = entry.item;
-              if (!item) return null;
-              return (
-                <View class="gap-1">
-                  {idx > 0 ? <Separator /> : null}
-                  <ListItem
-                    testID={`history-item-${item.id}`}
-                    leadingIcon="clock"
-                    title={item.title}
-                    subtitle={formatProgress(entry) || item.sourceId}
-                    trailing={
-                      <View class="flex-row items-center gap-2">
-                        {downloadedIds().has(item.id) ? (
-                          <Badge label={t("detail.downloaded")} tone="success" />
-                        ) : null}
-                        <Badge label={t(`media.${item.kind}`)} tone="neutral" />
-                        <Button
+          {filtered().length === 0 ? (
+            <Empty
+              icon="clock"
+              title={filtering() ? t("site.noMatches") : t("history.emptyTitle")}
+              description={filtering() ? undefined : t("history.emptyDescription")}
+              action={filtering() ? (
+                <Button
+                  variant="outline"
+                  onPress={() => {
+                    filter.set(allWorks);
+                    onlyDownloaded.set(false);
+                  }}
+                >
+                  {t("site.reset")}
+                </Button>
+              ) : (
+                <Button testID="history-go-discover" variant="outline" onPress={props.onGoDiscover}>
+                  {t("library.goDiscover")}
+                </Button>
+              )}
+            />
+          ) : (
+            <Surface variant="card" class="p-2 gap-1">
+              {filtered().map((entry, idx) => {
+                const item = entry.item;
+                if (!item) return null;
+                return (
+                  <View class="gap-1">
+                    {idx > 0 ? <Separator /> : null}
+                    <ListItem
+                      testID={`history-item-${item.id}`}
+                      leading={
+                        <CachedImage
+                          url={item.coverUrl}
+                          referer={item.coverReferer}
+                          class="w-11 h-16 rounded-md shrink-0"
+                          objectFit="cover"
+                        />
+                      }
+                      title={item.title}
+                      subtitle={formatProgress(entry) || item.sourceId}
+                      trailing={
+                        <View class="flex-row items-center gap-1.5">
+                          {downloadedIds().has(item.id) ? (
+                            <Badge label={t("detail.downloaded")} tone="success" />
+                          ) : null}
+                          <Badge label={t(`media.${item.kind}`)} tone="neutral" />
+                        </View>
+                      }
+                      endAction={
+                        <IconButton
                           testID={`history-remove-${item.id}`}
-                          variant="destructive"
+                          icon="trash"
+                          variant="ghost"
                           size="sm"
+                          accessibilityLabel={t("gallery.button.delete")}
                           onPress={() => pendingRemove.set(item)}
-                        >
-                          {t("gallery.button.delete")}
-                        </Button>
-                      </View>
-                    }
-                    onPress={() => props.onSelectMedia?.(item)}
-                  />
-                </View>
-              );
-            })}
-          </Surface>
-        )}
-      </View>
+                        />
+                      }
+                      onPress={() => props.onSelectMedia?.(item)}
+                    />
+                  </View>
+                );
+              })}
+            </Surface>
+          )}
+        </PageContainer>
+      </Scroll>
 
       <Dialog
         role="alertdialog"
@@ -210,6 +237,6 @@ export function HistoryPage(props: HistoryPageProps) {
           </>
         }
       />
-    </Scroll>
+    </View>
   );
 }

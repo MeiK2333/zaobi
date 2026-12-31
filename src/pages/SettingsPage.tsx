@@ -35,6 +35,9 @@ import {
   Icon,
   IconButton,
   ListItem,
+  PageContainer,
+  PageHeading,
+  SectionHeading,
   Select,
   Separator,
   Slider,
@@ -209,10 +212,12 @@ export function SettingsPage(props: SettingsPageProps) {
   void refreshDownloadTasks().catch(() => undefined);
 
   return (
-    <Scroll class="flex-1 w-full bg-background">
-      <View class="w-full max-w-3xl self-center px-5 py-5 gap-6">
+    <View class="flex-1 w-full bg-background">
+      <PageHeading title={t("settings.title")} width="narrow" />
+      <Scroll class="flex-1 w-full">
+        <PageContainer width="narrow" class="gap-6">
         <View class="gap-2">
-          <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.network")}</Text>
+          <SectionHeading title={t("settings.section.network")} />
           <Surface variant="card" class="gap-3">
             <ToggleGroup accessibilityLabel={t("settings.section.network")} class="w-full">
               <Toggle
@@ -276,7 +281,7 @@ export function SettingsPage(props: SettingsPageProps) {
         </View>
 
         <View class="gap-2">
-          <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.appearance")}</Text>
+          <SectionHeading title={t("settings.section.appearance")} />
           <Surface variant="card" class="gap-4">
             <View class="gap-2">
               <Text class="text-sm font-medium text-foreground">{t("appearance.label")}</Text>
@@ -462,7 +467,7 @@ export function SettingsPage(props: SettingsPageProps) {
         </View>
 
         <View class="gap-2">
-          <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.developer")}</Text>
+          <SectionHeading title={t("settings.section.developer")} />
           <Surface variant="card" class="gap-1 p-2">
             <ListItem
               testID="open-gallery"
@@ -481,7 +486,8 @@ export function SettingsPage(props: SettingsPageProps) {
             />
           </Surface>
         </View>
-      </View>
+        </PageContainer>
+      </Scroll>
 
       <Dialog
         open={cacheLimitDialogOpen()}
@@ -620,6 +626,6 @@ export function SettingsPage(props: SettingsPageProps) {
           onChange={({ value }) => importText.set(value)}
         />
       </Dialog>
-    </Scroll>
+    </View>
   );
 }
