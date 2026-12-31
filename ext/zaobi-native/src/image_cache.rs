@@ -547,7 +547,7 @@ fn default_cache_dir() -> PathBuf {
         return PathBuf::from(home)
             .join("Library")
             .join("Caches")
-            .join("com.example.zaobi")
+            .join("com.meik.zaobi")
             .join("images");
     }
 

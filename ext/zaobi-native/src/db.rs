@@ -1057,7 +1057,7 @@ pub(crate) fn default_data_dir() -> PathBuf {
         return PathBuf::from(home)
             .join("Library")
             .join("Application Support")
-            .join("com.example.zaobi");
+            .join("com.meik.zaobi");
     }
 
     #[cfg(target_os = "windows")]
