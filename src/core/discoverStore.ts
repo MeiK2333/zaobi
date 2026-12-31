@@ -144,10 +144,14 @@ function createDiscoverStore(sourceId: string) {
         status.set("idle");
       });
     },
-    /** Drop every loaded page so the next activation starts from an empty session. */
+    /** Clear the whole session so the next activation starts at the initial page. */
     invalidate() {
       runId++;
       batch(() => {
+        draft.set("");
+        query.set("");
+        tab.set(browseTabs[0]);
+        order.set(searchOrders[0] ?? "latest");
         clearResults();
         status.set("idle");
       });
@@ -161,7 +165,7 @@ export function invalidatePixivSearch(): void {
   stores.get("pixiv-novel")?.invalidateSearch();
 }
 
-/** Drop a source's loaded pages, including a signed-out failure, before it is shown again. */
+/** Reset a source to its initial session before it is shown again. */
 export function invalidateDiscover(sourceId: string): void {
   stores.get(sourceId)?.invalidate();
 }

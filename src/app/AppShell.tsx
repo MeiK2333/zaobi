@@ -3,6 +3,7 @@ import { createNavStack, NavPage, NavStack } from "nsh/base";
 import { Menu, titleBar } from "nsh/desktop";
 import { BackHandler } from "nsh/mobile";
 import type { EchStatus, NetworkMode } from "../core/bridge";
+import { invalidateDiscover } from "../core/discoverStore";
 import { t, type TranslationKey } from "../core/i18n";
 import type { AppTab, Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
 import { NetworkStatusBadge } from "../components/NetworkStatusBadge";
@@ -56,7 +57,6 @@ const NAV_ITEMS: readonly NavItemConfig[] = [
 
 export function AppShell(props: AppShellProps) {
   const activeTab = signal<AppTab>("discover");
-  const lastSections = new Map<string, string>();
   const nav = createNavStack<ShellRoute>([{ kind: "root" }]);
 
   const currentRoute = (): ShellRoute => {
@@ -127,11 +127,15 @@ export function AppShell(props: AppShellProps) {
 
   const isWideLayout = () => windowSize().width >= 768;
   const openDetail = (item: MediaItem) => pushRoute({ kind: "detail", item });
+  const openSite = (site: Site) => {
+    for (const id of site.sourceIds) invalidateDiscover(id);
+    pushRoute({ kind: "site", site });
+  };
 
   const renderRootTab = () => {
     switch (activeTab()) {
       case "discover":
-        return <HomePage onOpen={(site) => pushRoute({ kind: "site", site })} />;
+        return <HomePage onOpen={openSite} />;
       case "library":
         return <LibraryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
       case "history":
@@ -155,8 +159,6 @@ export function AppShell(props: AppShellProps) {
           <SitePage
             site={route.site}
             active={currentRoute() === route}
-            initialSection={lastSections.get(route.site.id)}
-            onSectionChange={(id) => lastSections.set(route.site.id, id)}
             onBack={popRoute}
             onSettings={() =>
               pushRoute(

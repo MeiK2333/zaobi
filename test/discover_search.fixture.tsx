@@ -40,7 +40,6 @@ mount(() => (
     <SitePage
       site={siteInfo}
       onBack={() => undefined}
-      onSectionChange={() => undefined}
       onSettings={() => undefined}
       onSelectMedia={() => undefined}
     />

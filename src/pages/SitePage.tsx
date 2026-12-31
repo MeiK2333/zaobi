@@ -8,18 +8,16 @@ import { getSource } from "../sources/registry";
 import { Button, Empty, IconButton, PageHeading, Tab, Tabs } from "../ui";
 import { DiscoverPage } from "./DiscoverPage";
 
-/** Only the last section survives leaving a site; the browse store owns its results. */
+/** A site opens at its first section; sections and browse state last while it stays in the stack. */
 export function SitePage(props: {
   site: Site;
   active?: boolean;
-  initialSection?: string;
-  onSectionChange: (id: string) => void;
   onBack: () => void;
   onSettings: () => void;
   onSelectMedia: (item: MediaItem) => void;
 }) {
   const ids = props.site.sourceIds;
-  const section = signal(props.initialSection ?? ids[0]);
+  const section = signal(ids[0]);
   const hasSettings = () => props.site.id === "pixiv" || props.site.id === "manhuabika";
   const settingsLabel = () =>
     props.site.id === "pixiv" ? t("site.settings") : t("manhuabika.settings");
@@ -59,7 +57,7 @@ export function SitePage(props: {
               class="flex-1"
               label={t(`media.${getSource(id)!.kinds[0]}`)}
               selected={section() === id}
-              onPress={() => { section.set(id); props.onSectionChange(id); }}
+              onPress={() => { section.set(id); }}
             />
           ))}
         </Tabs>

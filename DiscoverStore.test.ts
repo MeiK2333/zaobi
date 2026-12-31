@@ -117,19 +117,21 @@ test("Pixiv search changes invalidate both sections, not rankings, and reject la
   expect(novels.items()[0].title).toBe("novel");
 });
 
-test("Invalidating a source drops its pages so it reloads on the next activation", async () => {
+test("Invalidating a source resets its session so the default page reloads", async () => {
   resetDiscoverStore();
   let loads = 0;
   registerSource({
     id: "reset-me",
     name: "reset-me",
     kinds: ["novel"],
-    async discover() {
+    browseTabs: ["popular", "latest"],
+    searchOrders: ["latest", "oldest"],
+    async discover(_kind, tab) {
       loads += 1;
-      return page("reloaded");
+      return page(`reloaded:${tab}`);
     },
-    async search() {
-      return page("unused");
+    async search(_kind, query) {
+      return page(`searched:${query}`);
     },
     async getDetail() {
       throw new Error("unexpected detail");
@@ -140,14 +142,27 @@ test("Invalidating a source drops its pages so it reloads on the next activation
   await store.activate();
   expect(store.items().length).toBe(1);
   expect(loads).toBe(1);
+  await store.selectTab("latest");
+  store.setDraft("saved");
+  await store.submit();
+  store.setDraft("draft");
+  await store.selectOrder("oldest");
+  store.setScrollY(40);
+  expect(store.searching()).toBe(true);
 
   invalidateDiscover("reset-me");
   expect(store.items()).toEqual([]);
+  expect(store.draft()).toBe("");
+  expect(store.searching()).toBe(false);
+  expect(store.browseTab()).toBe("popular");
+  expect(store.order()).toBe("latest");
+  expect(store.scrollY()).toBe(0);
   expect(store.error()).toBe(null);
+  expect(store.loading()).toBe(true);
 
   await store.activate();
-  expect(loads).toBe(2);
-  expect(store.items().length).toBe(1);
+  expect(loads).toBe(3);
+  expect(store.items()[0].title).toBe("reloaded:popular");
 });
 
 test("Strict-mode failures explain the mode instead of showing the native error", async () => {

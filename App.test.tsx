@@ -751,7 +751,7 @@ test("Home shows each platform's own icon in desktop and mobile lists", async ()
   }
 });
 
-test("Pixiv shares site settings and restores the last section from Home", async () => {
+test("Pixiv shares site settings and reopens at the initial page from Home", async () => {
   const app = await open("./test/discover_persist.fixture.tsx", {
     width: 390, height: 844, locale: "zh-CN",
   });
@@ -778,14 +778,16 @@ test("Pixiv shares site settings and restores the last section from Home", async
   expect(app.storage()["test.searches.pixiv-novel"]).toBe("2");
   expect(app.texts()).toContain("novel:hibiapi.getloli.com:sky");
   await app.back();
+  await app.press("role:button[Mock Novel]");
+  expect(app.texts()).toContain("Persistent Novel Title");
+  await app.back();
   await app.press("role:button[Pixiv]");
-  expect(app.texts()).toContain("novel:hibiapi.getloli.com:sky");
-  await app.press("插画");
-  expect(app.texts()).toContain("新人榜");
   expect(app.texts()).not.toContain("novel:hibiapi.getloli.com:sky");
-  await app.press("role:tab[小说]");
-  expect(app.texts()).toContain("novel:hibiapi.getloli.com:sky");
-  await app.press("role:tab[插画]");
+  expect(app.texts()).toContain("日榜");
+  expect(app.texts()).toContain("新人榜");
+  await app.type("id:discover-search", "again");
+  await app.press("role:button[搜索]");
+  expect(app.texts()).toContain("illustration:hibiapi.getloli.com:again");
   await app.press("role:button[Pixiv 站点设置]");
   expect(app.texts()).toContain("i.pixiv.cat");
   expect(app.texts()).toContain("hibiapi.getloli.com");
