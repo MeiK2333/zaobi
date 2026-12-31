@@ -2,7 +2,7 @@ import { computed, Scroll, signal, View } from "nsh";
 import { t } from "../core/i18n";
 import { clearReadHistory, historyEntries, removeHistoryEntry } from "../core/store";
 import type { MediaItem, ReadHistoryEntry } from "../core/types";
-import { Badge, Button, Empty, ListItem, Separator, Surface } from "../ui";
+import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface } from "../ui";
 import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
 
 export interface HistoryPageProps {
@@ -25,6 +25,33 @@ export function HistoryPage(props: HistoryPageProps) {
   const filter = signal(allWorks);
   const filtered = computed(() => filterCollection(historyEntries(), filter()));
   const filtering = () => filter().siteId !== "all" || filter().kind !== "all";
+  const clearDialogOpen = signal(false);
+  const clearingAll = signal(false);
+  const pendingRemove = signal<MediaItem | null>(null);
+  const removingOne = signal(false);
+
+  async function confirmClearAll() {
+    if (clearingAll()) return;
+    clearingAll.set(true);
+    try {
+      await clearReadHistory();
+      clearDialogOpen.set(false);
+    } finally {
+      clearingAll.set(false);
+    }
+  }
+
+  async function confirmRemoveOne() {
+    const target = pendingRemove();
+    if (!target || removingOne()) return;
+    removingOne.set(true);
+    try {
+      await removeHistoryEntry(target.id);
+      pendingRemove.set(null);
+    } finally {
+      removingOne.set(false);
+    }
+  }
 
   return (
     <Scroll class="flex-1 w-full bg-background">
@@ -34,10 +61,10 @@ export function HistoryPage(props: HistoryPageProps) {
           {!filtering() && historyEntries().length > 0 ? (
             <Button
               testID="history-clear-all"
-              variant="ghost"
+              variant="destructive"
               size="sm"
               leadingIcon="trash"
-              onPress={() => void clearReadHistory()}
+              onPress={() => clearDialogOpen.set(true)}
             >
               {t("history.clearAll")}
             </Button>
@@ -75,9 +102,9 @@ export function HistoryPage(props: HistoryPageProps) {
                         <Badge label={t(`media.${item.kind}`)} tone="neutral" />
                         <Button
                           testID={`history-remove-${item.id}`}
-                          variant="ghost"
+                          variant="destructive"
                           size="sm"
-                          onPress={() => void removeHistoryEntry(entry.mediaId)}
+                          onPress={() => pendingRemove.set(item)}
                         >
                           {t("gallery.button.delete")}
                         </Button>
@@ -91,6 +118,70 @@ export function HistoryPage(props: HistoryPageProps) {
           </Surface>
         )}
       </View>
+
+      <Dialog
+        role="alertdialog"
+        open={clearDialogOpen()}
+        onOpenChange={({ open }) => {
+          if (!clearingAll()) clearDialogOpen.set(open);
+        }}
+        title={t("history.clearDialogTitle")}
+        description={t("history.clearDialogDescription")}
+        footer={
+          <>
+            <Button
+              testID="history-clear-cancel"
+              variant="outline"
+              disabled={clearingAll()}
+              onPress={() => clearDialogOpen.set(false)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              testID="history-clear-confirm"
+              variant="destructive"
+              loading={clearingAll()}
+              onPress={() => void confirmClearAll()}
+            >
+              {t("history.clearConfirm")}
+            </Button>
+          </>
+        }
+      />
+
+      <Dialog
+        role="alertdialog"
+        open={pendingRemove() !== null}
+        onOpenChange={({ open }) => {
+          if (!open && !removingOne()) pendingRemove.set(null);
+        }}
+        title={t("history.removeDialogTitle")}
+        description={
+          pendingRemove()
+            ? t("history.removeDialogDescription", { title: pendingRemove()!.title })
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              testID="history-remove-cancel"
+              variant="outline"
+              disabled={removingOne()}
+              onPress={() => pendingRemove.set(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              testID="history-remove-confirm"
+              variant="destructive"
+              loading={removingOne()}
+              onPress={() => void confirmRemoveOne()}
+            >
+              {t("history.removeConfirm")}
+            </Button>
+          </>
+        }
+      />
     </Scroll>
   );
 }

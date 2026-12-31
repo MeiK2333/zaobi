@@ -148,10 +148,19 @@
     "title": "书架",
     "emptyTitle": "书架为空",
     "emptyDescription": "进入平台浏览并将喜欢的作品加入书架，即可在此快速继续阅读。",
-    "goDiscover": "选择平台"
+    "goDiscover": "选择平台",
+    "removeDialogTitle": "从书架中移除？",
+    "removeDialogDescription": "将《%{title}》从书架移除，阅读历史与离线下载不受影响。",
+    "removeConfirm": "移除"
   },
   "history": {
     "clearAll": "清空全部历史",
+    "clearDialogTitle": "清空全部阅读历史？",
+    "clearDialogDescription": "将删除所有作品的阅读历史与进度，且无法恢复。",
+    "clearConfirm": "清空",
+    "removeDialogTitle": "删除这条阅读历史？",
+    "removeDialogDescription": "将删除《%{title}》的阅读历史与进度，且无法恢复。",
+    "removeConfirm": "删除",
     "title": "历史",
     "emptyTitle": "暂无阅读历史",
     "emptyDescription": "打开任意作品阅读后，进度与历史记录会自动保存在本地。",
@@ -192,6 +201,9 @@
     "downloads": {
       "empty": "暂无离线下载任务",
       "pause": "暂停",
+      "removeDialogTitle": "删除离线下载？",
+      "removeDialogDescription": "将取消并删除《%{title}》的下载任务及已保存的本地文件。",
+      "removeConfirm": "删除",
       "status": {
         "queued": "排队中",
         "downloading": "下载中",

@@ -2,7 +2,7 @@ import { computed, Scroll, signal, View } from "nsh";
 import { t } from "../core/i18n";
 import { libraryEntries, toggleLibraryItem } from "../core/store";
 import type { MediaItem } from "../core/types";
-import { Badge, Button, Empty, ListItem, Separator, Surface } from "../ui";
+import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface } from "../ui";
 import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
 
 export interface LibraryPageProps {
@@ -14,6 +14,20 @@ export function LibraryPage(props: LibraryPageProps) {
   const filter = signal(allWorks);
   const filtered = computed(() => filterCollection(libraryEntries(), filter()));
   const filtering = () => filter().siteId !== "all" || filter().kind !== "all";
+  const pendingRemove = signal<MediaItem | null>(null);
+  const removing = signal(false);
+
+  async function confirmRemove() {
+    const target = pendingRemove();
+    if (!target || removing()) return;
+    removing.set(true);
+    try {
+      await toggleLibraryItem(target);
+      pendingRemove.set(null);
+    } finally {
+      removing.set(false);
+    }
+  }
 
   return (
     <Scroll class="flex-1 w-full bg-background">
@@ -51,9 +65,9 @@ export function LibraryPage(props: LibraryPageProps) {
                         <Badge label={t(`media.${item.kind}`)} tone="neutral" />
                         <Button
                           testID={`library-remove-${item.id}`}
-                          variant="ghost"
+                          variant="destructive"
                           size="sm"
-                          onPress={() => void toggleLibraryItem(item)}
+                          onPress={() => pendingRemove.set(item)}
                         >
                           {t("gallery.button.delete")}
                         </Button>
@@ -67,6 +81,40 @@ export function LibraryPage(props: LibraryPageProps) {
           </Surface>
         )}
       </View>
+
+      <Dialog
+        role="alertdialog"
+        open={pendingRemove() !== null}
+        onOpenChange={({ open }) => {
+          if (!open && !removing()) pendingRemove.set(null);
+        }}
+        title={t("library.removeDialogTitle")}
+        description={
+          pendingRemove()
+            ? t("library.removeDialogDescription", { title: pendingRemove()!.title })
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              testID="library-remove-cancel"
+              variant="outline"
+              disabled={removing()}
+              onPress={() => pendingRemove.set(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              testID="library-remove-confirm"
+              variant="destructive"
+              loading={removing()}
+              onPress={() => void confirmRemove()}
+            >
+              {t("library.removeConfirm")}
+            </Button>
+          </>
+        }
+      />
     </Scroll>
   );
 }

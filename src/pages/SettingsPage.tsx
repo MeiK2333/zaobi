@@ -23,7 +23,7 @@ import {
   setImageCacheLimit,
 } from "../core/store";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
-import type { DownloadStatus } from "../core/types";
+import type { DownloadStatus, DownloadTask } from "../core/types";
 import {
   networkSecurity,
   networkSecurityDescription,
@@ -88,6 +88,8 @@ export function SettingsPage(props: SettingsPageProps) {
   const cacheLimitDraftIndex = signal(1);
   const siteConcurrencySaving = signal(false);
   const siteConcurrencyError = signal<string | null>(null);
+  const pendingRemoveDownload = signal<DownloadTask | null>(null);
+  const removingDownload = signal(false);
   const importDialogOpen = signal(false);
   const importText = signal("");
   const backupNotice = signal<string | null>(null);
@@ -154,6 +156,18 @@ export function SettingsPage(props: SettingsPageProps) {
       siteConcurrencyError.set(t("settings.network.siteConcurrencyError"));
     } finally {
       siteConcurrencySaving.set(false);
+    }
+  }
+
+  async function confirmRemoveDownload() {
+    const target = pendingRemoveDownload();
+    if (!target || removingDownload()) return;
+    removingDownload.set(true);
+    try {
+      await removeDownloadTask(target.id);
+      pendingRemoveDownload.set(null);
+    } finally {
+      removingDownload.set(false);
     }
   }
 
@@ -433,9 +447,10 @@ export function SettingsPage(props: SettingsPageProps) {
                         </Button>
                       ) : null}
                       <Button
-                        variant="ghost"
+                        testID={`settings-download-remove-${task.id}`}
+                        variant="destructive"
                         size="sm"
-                        onPress={() => void removeDownloadTask(task.id)}
+                        onPress={() => pendingRemoveDownload.set(task)}
                       >
                         {t("gallery.button.delete")}
                       </Button>
@@ -597,8 +612,11 @@ export function SettingsPage(props: SettingsPageProps) {
       </Dialog>
 
       <Dialog
+        role="alertdialog"
         open={clearDialogOpen()}
-        onOpenChange={({ open }) => clearDialogOpen.set(open)}
+        onOpenChange={({ open }) => {
+          if (!clearing()) clearDialogOpen.set(open);
+        }}
         title={t("settings.storage.clearDialogTitle")}
         description={t("settings.storage.clearDialogDescription")}
         footer={
@@ -606,6 +624,7 @@ export function SettingsPage(props: SettingsPageProps) {
             <Button
               testID="settings-clear-cancel"
               variant="outline"
+              disabled={clearing()}
               onPress={() => clearDialogOpen.set(false)}
             >
               {t("common.cancel")}
@@ -617,6 +636,42 @@ export function SettingsPage(props: SettingsPageProps) {
               onPress={() => void confirmClearCache()}
             >
               {t("settings.storage.clearConfirm")}
+            </Button>
+          </>
+        }
+      />
+
+      <Dialog
+        role="alertdialog"
+        open={pendingRemoveDownload() !== null}
+        onOpenChange={({ open }) => {
+          if (!open && !removingDownload()) pendingRemoveDownload.set(null);
+        }}
+        title={t("settings.downloads.removeDialogTitle")}
+        description={
+          pendingRemoveDownload()
+            ? t("settings.downloads.removeDialogDescription", {
+                title: pendingRemoveDownload()!.title,
+              })
+            : undefined
+        }
+        footer={
+          <>
+            <Button
+              testID="settings-download-remove-cancel"
+              variant="outline"
+              disabled={removingDownload()}
+              onPress={() => pendingRemoveDownload.set(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              testID="settings-download-remove-confirm"
+              variant="destructive"
+              loading={removingDownload()}
+              onPress={() => void confirmRemoveDownload()}
+            >
+              {t("settings.downloads.removeConfirm")}
             </Button>
           </>
         }

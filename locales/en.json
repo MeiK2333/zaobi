@@ -148,10 +148,19 @@
     "title": "Library",
     "emptyTitle": "Library is empty",
     "emptyDescription": "Browse a platform and save works to your library to pick up where you left off.",
-    "goDiscover": "Choose a platform"
+    "goDiscover": "Choose a platform",
+    "removeDialogTitle": "Remove from library?",
+    "removeDialogDescription": "Removes \"%{title}\" from your library. Reading history and offline downloads are kept.",
+    "removeConfirm": "Remove"
   },
   "history": {
     "clearAll": "Clear all history",
+    "clearDialogTitle": "Clear all reading history?",
+    "clearDialogDescription": "Deletes reading history and saved positions for all works. This cannot be undone.",
+    "clearConfirm": "Clear",
+    "removeDialogTitle": "Delete this history entry?",
+    "removeDialogDescription": "Deletes reading history and saved position for \"%{title}\". This cannot be undone.",
+    "removeConfirm": "Delete",
     "title": "History",
     "emptyTitle": "No reading history",
     "emptyDescription": "Your recently read works and reading positions will appear here automatically.",
@@ -192,6 +201,9 @@
     "downloads": {
       "empty": "No offline download tasks",
       "pause": "Pause",
+      "removeDialogTitle": "Delete offline download?",
+      "removeDialogDescription": "Cancels and deletes \"%{title}\" along with its downloaded local files.",
+      "removeConfirm": "Delete",
       "status": {
         "queued": "Queued",
         "downloading": "Downloading",
