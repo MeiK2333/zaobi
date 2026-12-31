@@ -16,18 +16,20 @@ test("strip double tap zooms around the current image without opening the menu",
   expect(app.texts()).toContain("1:0.50:1");
 });
 
-test("strip restores within a long image, fills the width and joins adjacent rows without gaps", async () => {
+test("strip restores within a long image, leaves symmetric side margins, and joins adjacent rows without gaps", async () => {
   const app = await strip();
   expect(app.texts()).toContain("1:0.50:1");
-  expect(app.layout("id:manga-strip-1")!.y).toBe(-720);
+  expect(app.layout("id:manga-strip-1")!.y).toBe(-656);
   await app.press("role:button[Start]");
   const first = app.layout("id:manga-strip-0")!;
   const next = app.layout("id:manga-strip-1")!;
-  expect(first.width).toBe(360);
+  expect(first.x).toBe(16);
+  expect(first.width).toBe(328);
+  expect(next.x).toBe(first.x);
   expect(next.width).toBe(first.width);
-  expect(next.height).toBe(1440);
+  expect(next.height).toBe(1312);
   expect(next.y).toBe(first.y + first.height);
-  await app.scroll(viewport, 720);
+  await app.scroll(viewport, 656);
   expect(app.texts()).toContain("1:0.25:1");
 });
 

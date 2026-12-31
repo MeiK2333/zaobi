@@ -30,6 +30,18 @@ interface StripProps {
 
 interface Row { page: number; top: number; height: number; asset: ImageAsset }
 
+const MOBILE_SIDE_MARGIN = 16;
+const DESKTOP_MIN_SIDE_MARGIN = 32;
+const DESKTOP_MAX_CONTENT_WIDTH = 860;
+
+/** Leave comfortable breathing room on both sides in strip mode across mobile and desktop widths. */
+function stripContentWidth(viewportWidth: number): number {
+  if (viewportWidth <= 640) {
+    return Math.max(0, viewportWidth - MOBILE_SIDE_MARGIN * 2);
+  }
+  return Math.max(0, Math.min(viewportWidth - DESKTOP_MIN_SIDE_MARGIN * 2, DESKTOP_MAX_CONTENT_WIDTH));
+}
+
 /** One chapter per mount. The native Scroll owns zoom and offsets for all visible pages together. */
 export function StripViewport(props: StripProps) {
   const ratios = props.pages.map(p => {
@@ -38,11 +50,12 @@ export function StripViewport(props: StripProps) {
   });
   const rows = signal<Row[]>([]);
   const visible = signal({ top: 0, bottom: 0 });
+  const frame = signal({ left: 0, width: 0 });
   const total = signal(0);
   const zoom = signal(1);
   let scroll: ScrollRef | undefined;
   let layout: Row[] = [];
-  let width = 0, height = 0, x = 0, y = 0;
+  let width = 0, contentWidth = 0, height = 0, x = 0, y = 0;
   let anchor = { page: props.initialPage, fraction: props.initialFraction };
   let restore = anchor;
   let pending = 0;
@@ -85,14 +98,17 @@ export function StripViewport(props: StripProps) {
 
   function reflow() {
     if (!width || !height || !props.pages.length || disposed) return;
+    contentWidth = stripContentWidth(width);
+    const left = (width - contentWidth) / 2;
     let top = 0;
     layout = props.pages.map((asset, page) => {
-      const row = { asset, page, top, height: width * ratios[page] };
+      const row = { asset, page, top, height: contentWidth * ratios[page] };
       top += row.height;
       return row;
     });
     const target = layout[restore.page] ?? layout[0];
     batch(() => {
+      frame.set({ left, width: contentWidth });
       total.set(top);
       jump(target.top + restore.fraction * target.height);
     });
@@ -148,7 +164,7 @@ export function StripViewport(props: StripProps) {
     const cache = getCachedResolvedImage(url);
     const src = cache?.fileUrl ?? (/^(asset:|file:|data:)/.test(url) ? url : undefined);
     const size = cache ?? asset;
-    if (src && size.width && size.height) return { src, height: width * size.height / size.width };
+    if (src && size.width && size.height) return { src, height: contentWidth * size.height / size.width };
   });
   function endDrag(offset: number) {
     if (zoom() !== 1) return;
@@ -189,15 +205,25 @@ export function StripViewport(props: StripProps) {
       }}>
       <View class="w-full" style={{ height: total() }}>
         {preview() ? (
-          <View class="absolute w-full overflow-hidden" accessibilityElementsHidden
-            style={{ top: edge() < 0 ? -pull : total(), height: pull, pointerEvents: "none" }}>
+          <View class="absolute overflow-hidden" accessibilityElementsHidden
+            style={{
+              left: frame().left,
+              width: frame().width,
+              top: edge() < 0 ? -pull : total(),
+              height: pull,
+              pointerEvents: "none",
+            }}>
             <Image class="absolute w-full" src={preview()!.src}
               style={{ top: edge() < 0 ? pull - preview()!.height : 0, height: preview()!.height }} />
           </View>
         ) : null}
         <Each of={rows()} key={row => `${row.asset.url}:${row.page}`}>
           {row => (
-            <View class="absolute w-full" testID={`manga-strip-${row().page}`} style={{ top: row().top, height: row().height }}>
+            <View
+              class="absolute"
+              testID={`manga-strip-${row().page}`}
+              style={{ left: frame().left, width: frame().width, top: row().top, height: row().height }}
+            >
               <MangaImage asset={row().asset} item={props.item} page={row().page} class="w-full h-full"
                 visibleTop={Math.max(0, visible().top - row().top)}
                 visibleHeight={Math.min(row().top + row().height, visible().bottom) - Math.max(row().top, visible().top)}
