@@ -2,6 +2,7 @@ import { mount, Storage } from "nsh";
 import { AppShell } from "../src/app/AppShell";
 import { resetDiscoverStore } from "../src/core/discoverStore";
 import { pixivSearchSite } from "../src/core/pixivSettings";
+import { listSites } from "../src/sites/registry";
 import { registerSource } from "../src/sources/registry";
 
 resetDiscoverStore();
@@ -123,6 +124,18 @@ registerSource({
     throw new Error("not used");
   },
 });
+
+// The 1200pt desktop test uses three columns; keep its last row short.
+if (listSites().length % 3 === 0) {
+  registerSource({
+    id: "mock-last-row",
+    name: "Mock Last Row",
+    kinds: ["novel"],
+    async discover() { return { items: [], hasNext: false }; },
+    async search() { return { items: [], hasNext: false }; },
+    async getDetail() { throw new Error("not used"); },
+  });
+}
 
 mount(() => (
   <AppShell

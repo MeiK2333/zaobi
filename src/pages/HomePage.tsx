@@ -1,9 +1,18 @@
 import { computed, type ImageAsset, platform, Scroll, View, windowSize } from "nsh";
+import ao3Icon from "../../assets/sites/ao3.svg";
+import asianfanficsIcon from "../../assets/sites/asianfanfics.png";
 import banshanrenIcon from "../../assets/sites/banshanren.png";
+import biquge365Icon from "../../assets/sites/biquge365.png";
+import d8zwIcon from "../../assets/sites/d8zw.png";
+import dingdianXiaoshuoIcon from "../../assets/sites/dingdian_xiaoshuo.png";
+import dushu96Icon from "../../assets/sites/dushu96.png";
 import jmIcon from "../../assets/sites/jm.png";
 import mangacopyIcon from "../../assets/sites/mangacopy.png";
 import manhuaguiIcon from "../../assets/sites/manhuagui.svg";
 import pixivIcon from "../../assets/sites/pixiv.png";
+import royalroadIcon from "../../assets/sites/royalroad.png";
+import wuxiaworldIcon from "../../assets/sites/wuxiaworld.png";
+import xbiqugeInfoIcon from "../../assets/sites/xbiquge_info.png";
 import { t } from "../core/i18n";
 import { listSites, type Site } from "../sites/registry";
 import { getSource } from "../sources/registry";
@@ -15,6 +24,17 @@ const siteIcons: Record<string, ImageAsset> = {
   jm: jmIcon,
   pixiv: pixivIcon,
   banshanren: banshanrenIcon,
+  dushu96: dushu96Icon,
+  dingdian_xiaoshuo: dingdianXiaoshuoIcon,
+  asianfanfics: asianfanficsIcon,
+  ao3: ao3Icon,
+  wuxiaworld: wuxiaworldIcon,
+  royalroad: royalroadIcon,
+  // These three sites publish only a wordmark or a shared CMS favicon; their
+  // tiles use the brand colour and first character of the site wordmark.
+  biquge365: biquge365Icon,
+  d8zw: d8zwIcon,
+  xbiquge_info: xbiqugeInfoIcon,
 };
 
 /** The directory is local: opening Home never queries a content site. */

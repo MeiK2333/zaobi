@@ -8,6 +8,7 @@ import { createManhuaguiSource } from "./src/sources/manga/manhuagui";
 import { createBanshanrenSource } from "./src/sources/novel/banshanren";
 import { createPixivNovelSource } from "./src/sources/novel/pixivNovel";
 import type { HttpTransport } from "./src/sources/types";
+import { listSites } from "./src/sites/registry";
 
 function findLayoutNode(nodes: LayoutTreeNode[], testID: string): LayoutTreeNode | null {
   for (const node of nodes) {
@@ -723,13 +724,14 @@ test("Home keeps a short last row in the same columns", async () => {
 });
 
 test("Home shows each platform's own icon in desktop and mobile lists", async () => {
+  const siteIds = listSites().map((site) => site.id).filter((id) => !id.startsWith("mock-"));
   for (const viewport of [
     { platform: "macos", width: 1200, height: 800 },
     { platform: "ios", width: 390, height: 844 },
   ] as const) {
     const app = await open("./test/discover_persist.fixture.tsx", { ...viewport, locale: "zh-CN" });
     const tree = app.layoutTree();
-    for (const site of ["mangacopy", "manhuagui", "jm", "pixiv", "banshanren"]) {
+    for (const site of siteIds) {
       const entry = findLayoutNode(tree, `site-${site}`);
       expect(entry).not.toBeNull();
       expect(layoutNodeContainsImage(entry!)).toBe(true);
