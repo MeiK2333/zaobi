@@ -6,9 +6,11 @@ import biquge365Icon from "../../assets/sites/biquge365.png";
 import d8zwIcon from "../../assets/sites/d8zw.png";
 import dingdianXiaoshuoIcon from "../../assets/sites/dingdian_xiaoshuo.png";
 import dushu96Icon from "../../assets/sites/dushu96.png";
+import ehentaiIcon from "../../assets/sites/ehentai.png";
 import jmIcon from "../../assets/sites/jm.png";
 import mangacopyIcon from "../../assets/sites/mangacopy.png";
 import manhuaguiIcon from "../../assets/sites/manhuagui.svg";
+import nhentaiIcon from "../../assets/sites/nhentai.svg";
 import pixivIcon from "../../assets/sites/pixiv.png";
 import royalroadIcon from "../../assets/sites/royalroad.png";
 import wuxiaworldIcon from "../../assets/sites/wuxiaworld.png";
@@ -22,6 +24,8 @@ const siteIcons: Record<string, ImageAsset> = {
   mangacopy: mangacopyIcon,
   manhuagui: manhuaguiIcon,
   jm: jmIcon,
+  nhentai: nhentaiIcon,
+  ehentai: ehentaiIcon,
   pixiv: pixivIcon,
   banshanren: banshanrenIcon,
   dushu96: dushu96Icon,

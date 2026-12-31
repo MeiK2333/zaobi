@@ -1,9 +1,11 @@
 import { signal } from "nsh";
 import type { MediaKind } from "../core/types";
 import { createPixivSource } from "./illustration/pixiv";
+import { createEhentaiSource } from "./manga/ehentai";
 import { createJmSource } from "./manga/jm";
 import { createMangaCopySource } from "./manga/mangacopy";
 import { createManhuaguiSource } from "./manga/manhuagui";
+import { createNhentaiSource } from "./manga/nhentai";
 import { createAsianfanficsSource } from "./novel/asianfanfics";
 import { createAo3Source } from "./novel/ao3";
 import { createBanshanrenSource } from "./novel/banshanren";
@@ -21,6 +23,8 @@ const BUILTIN_SOURCES: SourceAdapter[] = [
   createMangaCopySource(),
   createManhuaguiSource(),
   createJmSource(),
+  createNhentaiSource(),
+  createEhentaiSource(),
   createPixivSource(),
   createPixivNovelSource(),
   createBanshanrenSource(),

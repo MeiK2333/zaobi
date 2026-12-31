@@ -7,6 +7,7 @@
 mod db;
 mod downloads;
 mod ech;
+mod ehentai;
 mod error;
 mod http;
 mod image_cache;

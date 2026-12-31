@@ -18,6 +18,7 @@ use tokio::io::AsyncReadExt;
 use tokio::sync::{Notify, Semaphore};
 use url::Url;
 
+use crate::ehentai;
 use crate::error::{NativeError, Result};
 use crate::http::HttpClient;
 use crate::jm;
@@ -207,10 +208,8 @@ impl ImageCacheManager {
             .map_err(|error| NativeError::Unexpected(format!("create image cache dir: {error}")))?;
 
         loop {
-            if cache_enabled {
-                if let Some(existing) = self.find_cached_file(&key).await {
-                    return inspect_cached_file(&existing, true).await;
-                }
+            if cache_enabled && let Some(existing) = self.find_cached_file(&key).await {
+                return inspect_cached_file(&existing, true).await;
             }
 
             let wait_notify = {
@@ -234,10 +233,8 @@ impl ImageCacheManager {
             };
 
             // Re-check disk after acquiring the in-flight slot.
-            if cache_enabled {
-                if let Some(existing) = self.find_cached_file(&key).await {
-                    return inspect_cached_file(&existing, true).await;
-                }
+            if cache_enabled && let Some(existing) = self.find_cached_file(&key).await {
+                return inspect_cached_file(&existing, true).await;
             }
 
             let _permit =
@@ -245,7 +242,11 @@ impl ImageCacheManager {
                     NativeError::Unexpected("image download semaphore closed".into())
                 })?;
 
-            let mut response = if jm::is_jm_image_url(&parsed_url) {
+            let mut response = if ehentai::is_image_page(&parsed_url) {
+                // The /s/ page is stable, but its H@H URL expires; resolve it
+                // now and keep the stable page URL as the cache key.
+                ehentai::fetch_image(http, &parsed_url, req.timeout_ms).await?
+            } else if jm::is_jm_image_url(&parsed_url) {
                 let headers = jm::image_headers();
                 let mut candidates = vec![normalized_url.clone()];
                 candidates.extend(jm::image_alternates(&parsed_url));
@@ -613,6 +614,9 @@ fn cache_key(url: &str) -> String {
 /// Manhuagui signs image URLs with short-lived `e`/`m` query parameters. The
 /// image path owns the content, so those parameters must not create new keys.
 fn cache_key_source(parsed: &Url, normalized_url: &str) -> String {
+    if let Some(key) = ehentai::cache_key_override(parsed) {
+        return key;
+    }
     if let Some(key) = jm::cache_key_override(parsed) {
         return key;
     }

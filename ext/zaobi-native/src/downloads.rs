@@ -8,8 +8,10 @@ use std::sync::{Arc, Mutex};
 
 use nsh_core::prelude::JsObject;
 use sha2::{Digest, Sha256};
+use url::Url;
 
 use crate::db::{Database, DownloadTaskRow, default_data_dir, now_ms};
+use crate::ehentai;
 use crate::error::{NativeError, Result};
 use crate::http::HttpClient;
 
@@ -137,10 +139,16 @@ impl DownloadManager {
                     continue;
                 }
 
-                match http
-                    .fetch_bytes(&asset.url, asset.referer.as_deref(), Some(20_000))
-                    .await
-                {
+                let fetched = match Url::parse(asset.url.trim()) {
+                    Ok(url) if ehentai::is_image_page(&url) => {
+                        ehentai::fetch_image(http, &url, Some(20_000)).await
+                    }
+                    _ => {
+                        http.fetch_bytes(&asset.url, asset.referer.as_deref(), Some(20_000))
+                            .await
+                    }
+                };
+                match fetched {
                     Ok(resp) => {
                         if let Err(error) = tokio::fs::write(&target_path, &resp.bytes).await {
                             let _ = db.update_download_progress(
