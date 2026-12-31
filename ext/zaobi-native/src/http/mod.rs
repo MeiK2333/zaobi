@@ -35,8 +35,69 @@ const MAX_CONCURRENT_REQUESTS_PER_SITE: usize = 16;
 /// Default full browser User-Agent attached when a caller does not specify one.
 const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
-fn has_user_agent(headers: &BTreeMap<String, String>) -> bool {
-    headers.keys().any(|k| k.eq_ignore_ascii_case("user-agent"))
+/// Standard Chrome navigation headers attached to `Http.fetch` requests unless
+/// overridden (case-insensitively) by the caller.
+const DEFAULT_BROWSER_HEADERS: &[(&str, &str)] = &[
+    ("user-agent", DEFAULT_USER_AGENT),
+    (
+        "accept",
+        "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+    ),
+    ("accept-language", "zh-CN,zh;q=0.9,en;q=0.8"),
+    (
+        "sec-ch-ua",
+        "\"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"",
+    ),
+    ("sec-ch-ua-mobile", "?0"),
+    ("sec-ch-ua-platform", "\"macOS\""),
+    ("sec-fetch-dest", "document"),
+    ("sec-fetch-mode", "navigate"),
+    ("sec-fetch-site", "none"),
+    ("sec-fetch-user", "?1"),
+    ("upgrade-insecure-requests", "1"),
+];
+
+/// Standard Chrome subresource headers attached to binary/image fetches unless
+/// overridden (case-insensitively) by the caller.
+const DEFAULT_ASSET_HEADERS: &[(&str, &str)] = &[
+    ("user-agent", DEFAULT_USER_AGENT),
+    (
+        "accept",
+        "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+    ),
+    ("accept-language", "zh-CN,zh;q=0.9,en;q=0.8"),
+    (
+        "sec-ch-ua",
+        "\"Chromium\";v=\"131\", \"Not_A Brand\";v=\"24\"",
+    ),
+    ("sec-ch-ua-mobile", "?0"),
+    ("sec-ch-ua-platform", "\"macOS\""),
+    ("sec-fetch-dest", "image"),
+    ("sec-fetch-mode", "no-cors"),
+    ("sec-fetch-site", "cross-site"),
+];
+
+fn has_header(headers: &BTreeMap<String, String>, name: &str) -> bool {
+    headers.keys().any(|k| k.eq_ignore_ascii_case(name))
+}
+
+fn apply_default_headers(
+    mut builder: reqwest::RequestBuilder,
+    defaults: &[(&str, &str)],
+    caller_headers: Option<&BTreeMap<String, String>>,
+) -> reqwest::RequestBuilder {
+    for &(name, value) in defaults {
+        let overridden = caller_headers.is_some_and(|h| has_header(h, name));
+        if !overridden {
+            builder = builder.header(name, value);
+        }
+    }
+    if let Some(headers) = caller_headers {
+        for (name, value) in headers {
+            builder = builder.header(name.as_str(), value.as_str());
+        }
+    }
+    builder
 }
 
 /// Request payload passed from TSX to `Http.fetch`.
@@ -421,16 +482,11 @@ impl HttpClient {
 
         let response = self
             .send(&url, |client| {
-                let mut builder = client.request(method.clone(), url.as_str());
-                let custom_ua = req.headers.as_ref().is_some_and(has_user_agent);
-                if !custom_ua {
-                    builder = builder.header(reqwest::header::USER_AGENT, DEFAULT_USER_AGENT);
-                }
-                if let Some(headers) = &req.headers {
-                    for (name, value) in headers {
-                        builder = builder.header(name.as_str(), value.as_str());
-                    }
-                }
+                let mut builder = apply_default_headers(
+                    client.request(method.clone(), url.as_str()),
+                    DEFAULT_BROWSER_HEADERS,
+                    req.headers.as_ref(),
+                );
                 if let Some(body) = &req.body {
                     builder = builder.body(body.clone());
                 }
@@ -507,13 +563,11 @@ impl HttpClient {
 
         let response = self
             .send(&url, |client| {
-                let mut builder = client.get(url.as_str());
-                if !has_user_agent(headers) {
-                    builder = builder.header(reqwest::header::USER_AGENT, DEFAULT_USER_AGENT);
-                }
-                for (name, value) in headers {
-                    builder = builder.header(name.as_str(), value.as_str());
-                }
+                let mut builder = apply_default_headers(
+                    client.get(url.as_str()),
+                    DEFAULT_ASSET_HEADERS,
+                    Some(headers),
+                );
                 if let Some(timeout) = timeout {
                     builder = builder.timeout(timeout);
                 }
@@ -1139,6 +1193,30 @@ mod tests {
         assert!(http.set_max_concurrent_per_site(0).is_err());
         assert!(http.set_max_concurrent_per_site(17).is_err());
         assert_eq!(http.max_concurrent_per_site().unwrap(), 8);
+    }
+
+    #[test]
+    fn attaches_standard_browser_headers_without_overriding_caller_headers() {
+        let client = reqwest::Client::new();
+        let mut custom = BTreeMap::new();
+        custom.insert("Accept".to_string(), "application/json".to_string());
+        custom.insert("X-Custom".to_string(), "1".to_string());
+
+        let req = apply_default_headers(
+            client.get("https://example.com/"),
+            DEFAULT_BROWSER_HEADERS,
+            Some(&custom),
+        )
+        .build()
+        .unwrap();
+
+        let headers = req.headers();
+        assert_eq!(headers.get("accept").unwrap(), "application/json");
+        assert_eq!(headers.get("x-custom").unwrap(), "1");
+        assert_eq!(headers.get("user-agent").unwrap(), DEFAULT_USER_AGENT);
+        assert_eq!(headers.get("sec-fetch-mode").unwrap(), "navigate");
+        assert_eq!(headers.get("sec-ch-ua-mobile").unwrap(), "?0");
+        assert_eq!(headers.get("upgrade-insecure-requests").unwrap(), "1");
     }
 
     #[tokio::test]
