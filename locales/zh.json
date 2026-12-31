@@ -24,7 +24,17 @@
       }
     },
     "error": {
-      "strictModeBlocked": "严格模式下无法访问这个站点。该模式只允许它支持的加密连接，可在设置中切换到混合模式或直连后重试。"
+      "strictModeBlocked": "严格模式下无法访问这个站点。该模式只允许它支持的加密连接，可在设置中切换到混合模式或直连后重试。",
+      "connectionFailed": "无法连接到站点，请检查网络连接后重试。",
+      "httpUnauthorized": "站点需要登录后才能访问（HTTP 401）。",
+      "httpForbidden": "站点拒绝了这次访问（HTTP 403）。这可能需要登录，或触发了站点的访问限制。",
+      "httpNotFound": "站点没有找到这个内容（HTTP 404），它可能已被移除。",
+      "httpTimeout": "站点响应超时（HTTP 408），请稍后重试。",
+      "httpGone": "这个内容已被站点移除（HTTP 410）。",
+      "httpRateLimited": "请求过于频繁，站点暂时限制了访问（HTTP 429）。请稍后重试。",
+      "httpClient": "站点无法完成这次请求（HTTP %{status}）。",
+      "httpServer": "站点服务器出错（HTTP %{status}），请稍后重试。",
+      "httpStatus": "站点返回了 HTTP %{status}，请求未成功。"
     }
   },
   "ui": {

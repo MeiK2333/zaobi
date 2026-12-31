@@ -2,6 +2,7 @@ import type { Chapter, MediaItem, MediaKind, NamedRef, NovelBlock } from "../../
 import {
   DEFAULT_USER_AGENT,
   NOVEL_CONTENT_EMPTY,
+  httpStatusError,
   nativeHttpTransport,
   type HttpTransport,
   type MediaDetailResult,
@@ -594,7 +595,10 @@ export function createDushu96Source(
     if (last && isChallengeHtml(last.bodyText)) {
       throw new Error(`Blocked by an anti-bot challenge from ${url}`);
     }
-    throw new Error(`HTTP ${last?.status ?? "error"} from ${url}`);
+    if (!last) {
+      throw new Error(`HTTP status unavailable from ${url}`);
+    }
+    throw httpStatusError(last.status, url);
   }
 
   function listPage(

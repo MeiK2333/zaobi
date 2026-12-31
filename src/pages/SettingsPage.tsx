@@ -7,6 +7,7 @@ import {
   type ImageCacheStats,
   type NetworkMode,
 } from "../core/bridge";
+import { requestErrorMessage } from "../core/errors";
 import { formatBytes } from "../core/format";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
 import {
@@ -429,7 +430,7 @@ export function SettingsPage(props: SettingsPageProps) {
                     <View class="flex-1 min-w-44 gap-1">
                       <Text class="text-sm font-medium text-foreground line-clamp-1">{task.title}</Text>
                       <Text class="text-xs text-muted-foreground tabular-nums">
-                        {`${task.progress} / ${task.total}${task.errorMsg ? ` · ${task.errorMsg}` : ""}`}
+                        {`${task.progress} / ${task.total}${task.errorMsg ? ` · ${requestErrorMessage(task.errorMsg)}` : ""}`}
                       </Text>
                     </View>
                     <View class="flex-row items-center gap-2">

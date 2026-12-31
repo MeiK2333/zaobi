@@ -2,6 +2,7 @@ import type { Chapter, MediaItem, MediaKind, NamedRef, NovelBlock } from "../../
 import {
   DEFAULT_USER_AGENT,
   NOVEL_CONTENT_EMPTY,
+  httpStatusError,
   nativeHttpTransport,
   type HttpTransport,
   type MediaDetailResult,
@@ -711,7 +712,7 @@ export function createRoyalroadSource(
       timeoutMs: 20_000,
     });
     if (response.status < 200 || response.status >= 300) {
-      throw new Error(`HTTP ${response.status} from ${url}`);
+      throw httpStatusError(response.status, url);
     }
     return response.bodyText;
   }

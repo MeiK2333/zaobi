@@ -1,6 +1,8 @@
 import { Http, type HttpFetchRequest, type HttpFetchResponse } from "../core/bridge";
-import { requestErrorCode } from "../core/errors";
+import { httpStatusError, requestErrorCode } from "../core/errors";
 import type { Chapter, ImageAsset, MediaItem, MediaKind, NovelBlock } from "../core/types";
+
+export { httpStatusError };
 
 export interface HttpTransport {
   fetch(req: HttpFetchRequest): Promise<HttpFetchResponse>;
@@ -79,7 +81,7 @@ export async function fetchJson<T>(
   });
 
   if (response.status < 200 || response.status >= 300) {
-    throw new Error(`HTTP ${response.status} from ${url}`);
+    throw httpStatusError(response.status, url);
   }
 
   return JSON.parse(response.bodyText) as T;

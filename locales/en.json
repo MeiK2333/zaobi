@@ -24,7 +24,17 @@
       }
     },
     "error": {
-      "strictModeBlocked": "Strict mode cannot reach this site. It only allows the encrypted connections it supports; switch to Mixed mode or Direct in Settings and try again."
+      "strictModeBlocked": "Strict mode cannot reach this site. It only allows the encrypted connections it supports; switch to Mixed mode or Direct in Settings and try again.",
+      "connectionFailed": "Could not reach the site. Check your network connection and try again.",
+      "httpUnauthorized": "The site requires you to sign in (HTTP 401).",
+      "httpForbidden": "The site denied this request (HTTP 403). It may require signing in or may be limiting access.",
+      "httpNotFound": "The site could not find this content (HTTP 404). It may have been removed.",
+      "httpTimeout": "The site timed out (HTTP 408). Try again later.",
+      "httpGone": "The site removed this content (HTTP 410).",
+      "httpRateLimited": "Too many requests: the site is temporarily limiting access (HTTP 429). Try again later.",
+      "httpClient": "The site could not complete this request (HTTP %{status}).",
+      "httpServer": "The site's server failed (HTTP %{status}). Try again later.",
+      "httpStatus": "The site returned HTTP %{status}; the request was not successful."
     }
   },
   "ui": {

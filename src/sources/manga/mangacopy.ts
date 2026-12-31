@@ -1,6 +1,7 @@
 import type { Chapter, ImageAsset, MediaItem, MediaKind, NamedRef } from "../../core/types";
 import {
   fetchJson,
+  httpStatusError,
   nativeHttpTransport,
   type HttpTransport,
   type MediaDetailResult,
@@ -246,7 +247,7 @@ export function createMangaCopySource(transport: HttpTransport = nativeHttpTrans
       timeoutMs: 15_000,
     });
     if (res.status < 200 || res.status >= 300) {
-      throw new Error(`HTTP ${res.status} from ${url}`);
+      throw httpStatusError(res.status, url);
     }
     return res.bodyText;
   }
