@@ -38,12 +38,21 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   const status = signal<EchStatus | null>(null);
   const preferencesReady = signal(false);
   const loading = computed(() => status() === null || !preferencesReady());
+  const showShell = signal(false);
   let runId = 0;
+
+  effect(() => {
+    if (loading() || showShell()) return;
+    // Keep 100% readable even when reduced motion disables the ring animation.
+    const timer = setTimeout(() => showShell.set(true), minStageMs);
+    cleanup(() => clearTimeout(timer));
+  });
 
   async function runStartup(targetMode: "ech" | "partial" = "ech") {
     const currentRun = ++runId;
     error.set(null);
     status.set(null);
+    showShell.set(false);
     step.set(0);
 
     // 后台按真实速度连续执行 4 个阶段，不受前端最小展示时长阻塞。
@@ -149,11 +158,11 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
 
   return (
     <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-background">
-      {loading() ? (
+      {!showShell() ? (
         <View class="flex-1 items-center justify-center">
           <StartupStatus
             label={t(STARTUP_STAGE_KEYS[step()])}
-            step={step() + 1}
+            step={loading() ? step() : STARTUP_STAGE_KEYS.length}
             total={STARTUP_STAGE_KEYS.length}
             error={error()}
             onRetry={() => void runStartup()}

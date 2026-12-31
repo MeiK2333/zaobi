@@ -61,11 +61,13 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(ring.height).toBe(ring.width);
 
     for (const [index, label] of ZH_STAGES.entries()) {
-      expect(app.texts()).toContain(`${(index + 1) * 25}%`);
+      expect(app.texts()).toContain(`${index * 25}%`);
       expect(app.texts()).toContain(label);
       await app.clock!.runFor(600);
     }
 
+    expect(app.texts()).toContain("100%");
+    await app.clock!.runFor(320);
     expect(app.texts()).toContain("严格模式");
     expect(app.texts()).toContain("首页");
     expect(app.texts()).toContain("书架");
@@ -145,11 +147,13 @@ test("4-stage ECH startup renders in English for en-US locale", async () => {
   });
 
   for (const [index, label] of EN_STAGES.entries()) {
-    expect(app.texts()).toContain(`${(index + 1) * 25}%`);
+    expect(app.texts()).toContain(`${index * 25}%`);
     expect(app.texts()).toContain(label);
     await app.clock!.runFor(600);
   }
 
+  expect(app.texts()).toContain("100%");
+  await app.clock!.runFor(320);
   expect(app.texts()).toContain("Strict mode");
   expect(app.texts()).toContain("Home");
 });
@@ -164,12 +168,15 @@ test("startup failure shows error and recovers on retry", async () => {
   });
 
   await app.clock!.runFor(1200);
+  expect(app.texts()).toContain("25%");
   expect(app.texts()).toContain("无法连接初始服务器");
   expect(app.texts()).toContain("重试");
   expect(app.texts()).toContain("跳过");
 
   await app.press("id:startup-retry");
   await app.clock!.runFor(2400);
+  expect(app.texts()).toContain("100%");
+  await app.clock!.runFor(320);
   expect(app.texts()).toContain("严格模式");
 });
 
@@ -187,6 +194,8 @@ test("startup failure allows skipping to direct mode", async () => {
 
   await app.press("id:startup-skip");
   await app.clock!.runFor(50);
+  expect(app.texts()).toContain("100%");
+  await app.clock!.runFor(320);
   expect(app.texts()).toContain("直连");
 });
 
@@ -200,11 +209,13 @@ test("fast backend stages still respect minimum display time per step", async ()
   });
 
   for (const [index, label] of ZH_STAGES.entries()) {
-    expect(app.texts()).toContain(`${(index + 1) * 25}%`);
+    expect(app.texts()).toContain(`${index * 25}%`);
     expect(app.texts()).toContain(label);
     await app.clock!.runFor(320);
   }
 
+  expect(app.texts()).toContain("100%");
+  await app.clock!.runFor(320);
   expect(app.texts()).toContain("严格模式");
 });
 
