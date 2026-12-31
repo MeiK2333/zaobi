@@ -18,7 +18,7 @@ import xbiqugeInfoIcon from "../../assets/sites/xbiquge_info.png";
 import { t } from "../core/i18n";
 import { listSites, type Site } from "../sites/registry";
 import { getSource } from "../sources/registry";
-import { ListItem, PageHeading } from "../ui";
+import { ListItem } from "../ui";
 
 const siteIcons: Record<string, ImageAsset> = {
   mangacopy: mangacopyIcon,
@@ -60,8 +60,7 @@ export function HomePage(props: { onOpen: (site: Site) => void }) {
   return (
     <Scroll class="flex-1 w-full bg-background">
       <View class="max-w-5xl w-full self-center">
-        <PageHeading title={t("site.title")} />
-        <View class={`mx-4 mb-4 ${gridClass()}`}>
+        <View class={`m-4 ${gridClass()}`}>
           {sites().map((site) => (
             <ListItem
               variant="entry"
