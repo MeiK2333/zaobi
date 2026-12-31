@@ -73,7 +73,19 @@
     "official": "Official",
     "searchHint": "The selected site receives searches, novel details and chapter requests. Rankings and illustration details stay on Pixiv.",
     "imageHint": "Applies to covers, illustrations, originals and new downloads. The selected host receives image requests.",
-    "failed": "Could not save site settings. Try again."
+    "failed": "Could not save site settings. Try again.",
+    "speed": {
+      "title": "Site speed test",
+      "hint": "Sends one test request to each site and compares response times. It only suggests a site and does not change your selection.",
+      "action": "Test speed",
+      "testing": "Testing speed…",
+      "results": "Speed results",
+      "fastest": "Fastest",
+      "failed": "Failed",
+      "actionFailed": "The speed test could not finish. Try again.",
+      "imageUnavailable": "Could not load a test image. Check your network and try again.",
+      "latencyMs": "%{ms} ms"
+    }
   },
   "nav": {
     "discover": "Home",
