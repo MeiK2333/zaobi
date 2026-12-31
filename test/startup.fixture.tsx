@@ -51,6 +51,9 @@ function createFixtureDriver(): EchStartupDriver {
     async useDirect() {
       await delay(50);
     },
+    async setMode(mode) {
+      return { ...readyStatus, mode };
+    },
   };
 }
 

@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, signal, View } from "nsh";
+import { cleanup, computed, effect, signal, Storage, View } from "nsh";
 import { t } from "nsh/i18n";
 import {
   type EchStartupDriver,
@@ -22,6 +22,7 @@ export const STARTUP_STAGE_KEYS = [
 ] as const;
 
 export const DEFAULT_MIN_STAGE_MS = 320;
+const NETWORK_MODE_KEY = "zaobi.networkMode";
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -40,6 +41,17 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   const loading = computed(() => status() === null || !preferencesReady());
   const showShell = signal(false);
   let runId = 0;
+  let targetMode: NetworkMode = "partial";
+  let savedMode: string | null = null;
+
+  function applyStatus(next: EchStatus) {
+    status.set(next);
+    if (savedMode === next.mode) return;
+    savedMode = next.mode;
+    void Storage.setItem(NETWORK_MODE_KEY, next.mode).catch(() => {
+      // Keep the active connection even if the preference cannot be saved.
+    });
+  }
 
   effect(() => {
     if (loading() || showShell()) return;
@@ -48,7 +60,8 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
     cleanup(() => clearTimeout(timer));
   });
 
-  async function runStartup(targetMode: "ech" | "partial" = "ech") {
+  async function runStartup() {
+    if (targetMode === "direct") return skipToDirect();
     const currentRun = ++runId;
     error.set(null);
     status.set(null);
@@ -80,11 +93,11 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
 
         if (i === stagePromises.length - 1) {
           let finalStatus = result as EchStatus;
-          if (targetMode !== "ech" && driver.setMode) {
+          if (finalStatus.mode !== targetMode && driver.setMode) {
             finalStatus = await driver.setMode(targetMode);
             if (runId !== currentRun) return;
           }
-          status.set(finalStatus);
+          applyStatus(finalStatus);
         }
       }
     } catch (err) {
@@ -94,12 +107,13 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   }
 
   async function skipToDirect() {
+    targetMode = "direct";
     const currentRun = ++runId;
     error.set(null);
     try {
       await driver.useDirect();
       if (runId !== currentRun) return;
-      status.set({
+      applyStatus({
         mode: "direct",
         ready: true,
         configDomain: null,
@@ -114,30 +128,33 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   }
 
   async function selectNetworkMode(mode: NetworkMode) {
+    targetMode = mode;
     if (mode === "direct") {
       await skipToDirect();
       return;
     }
 
     if (driver.setMode) {
+      const currentRun = ++runId;
       try {
         const nextStatus = await driver.setMode(mode);
+        if (runId !== currentRun) return;
         if (nextStatus.ready) {
-          status.set(nextStatus);
+          applyStatus(nextStatus);
           return;
         }
       } catch {
         // Fall through to full 4-stage bootstrap.
       }
-      await runStartup(mode);
+      if (runId === currentRun) await runStartup();
       return;
     }
 
     const current = status();
     if (current && current.mode !== "direct") {
-      status.set({ ...current, mode });
+      applyStatus({ ...current, mode });
     } else {
-      await runStartup(mode);
+      await runStartup();
     }
   }
 
@@ -150,8 +167,11 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
     void refreshStore().catch(() => undefined);
     // Start after the effect's tracking phase; startup writes its own progress signals.
     const initialRun = runId;
-    void Promise.resolve().then(() => {
-      if (runId === initialRun) return runStartup();
+    void Storage.getItem(NETWORK_MODE_KEY).catch(() => "partial").then((saved) => {
+      if (runId !== initialRun) return;
+      savedMode = saved;
+      if (saved === "ech" || saved === "partial" || saved === "direct") targetMode = saved;
+      return runStartup();
     });
     cleanup(() => { runId++; });
   });

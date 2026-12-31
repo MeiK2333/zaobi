@@ -68,7 +68,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     expect(app.texts()).toContain("100%");
     await app.clock!.runFor(320);
-    expect(app.texts()).toContain("严格模式");
+    expect(app.texts()).toContain("混合模式");
+    expect(app.storage()["zaobi.networkMode"]).toBe("partial");
     expect(app.texts()).toContain("首页");
     expect(app.texts()).toContain("书架");
     expect(app.texts()).toContain("历史");
@@ -95,6 +96,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     await app.press("id:settings-mode-partial");
     expect(app.texts()).toContain("加密受支持的连接，但部分不受支持的连接可能被阻断");
     await app.press("id:settings-mode-strict");
+    expect(app.storage()["zaobi.networkMode"]).toBe("ech");
     expect(app.texts()).toContain("你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问");
     expect(app.texts()).toContain("同站点请求并发上限");
     const initialConcurrency = await Http.getMaxConcurrentPerSite();
@@ -154,7 +156,7 @@ test("4-stage ECH startup renders in English for en-US locale", async () => {
 
   expect(app.texts()).toContain("100%");
   await app.clock!.runFor(320);
-  expect(app.texts()).toContain("Strict mode");
+  expect(app.texts()).toContain("Mixed mode");
   expect(app.texts()).toContain("Home");
 });
 
@@ -164,7 +166,7 @@ test("startup failure shows error and recovers on retry", async () => {
     width: 1024,
     height: 768,
     locale: "zh-CN",
-    storage: { scenario: "fail-then-retry" },
+    storage: { scenario: "fail-then-retry", "zaobi.networkMode": "ech" },
   });
 
   await app.clock!.runFor(1200);
@@ -197,6 +199,17 @@ test("startup failure allows skipping to direct mode", async () => {
   expect(app.texts()).toContain("100%");
   await app.clock!.runFor(320);
   expect(app.texts()).toContain("直连");
+  expect(app.storage()["zaobi.networkMode"]).toBe("direct");
+
+  const reopened = await open("./test/startup.fixture.tsx", {
+    clock: {},
+    width: 1024,
+    height: 768,
+    locale: "zh-CN",
+    storage: app.storage(),
+  });
+  await reopened.clock!.runFor(370);
+  expect(reopened.texts()).toContain("直连");
 });
 
 test("fast backend stages still respect minimum display time per step", async () => {
@@ -205,7 +218,7 @@ test("fast backend stages still respect minimum display time per step", async ()
     width: 1024,
     height: 768,
     locale: "zh-CN",
-    storage: { scenario: "instant" },
+    storage: { scenario: "instant", "zaobi.networkMode": "invalid" },
   });
 
   for (const [index, label] of ZH_STAGES.entries()) {
@@ -216,7 +229,7 @@ test("fast backend stages still respect minimum display time per step", async ()
 
   expect(app.texts()).toContain("100%");
   await app.clock!.runFor(320);
-  expect(app.texts()).toContain("严格模式");
+  expect(app.texts()).toContain("混合模式");
 });
 
 test("narrow viewport renders compact bottom navigation shell", async () => {
