@@ -24,7 +24,14 @@ export interface DetailPageProps {
     item: MediaItem, chapters: Chapter[], chapterIndex: number, initialPage?: number, initialFraction?: number,
   ) => void;
   onOpenIllustrationViewer: (item: MediaItem, images: ImageAsset[], initialIndex: number) => void;
-  onOpenNovelReader?: (item: MediaItem, chapters: Chapter[], chapterIndex: number) => void;
+  onOpenNovelReader?: (
+    item: MediaItem,
+    chapters: Chapter[],
+    chapterIndex: number,
+    initialBlockIndex?: number,
+    initialCharOffset?: number,
+    initialScrollY?: number,
+  ) => void;
   onOpenAuthor: (sourceId: string, author: NamedRef) => void;
   onOpenTag: (sourceId: string, tag: NamedRef) => void;
 }
@@ -144,7 +151,18 @@ export function DetailPage(props: DetailPageProps) {
       if (found >= 0) chIdx = found;
     }
     if (item.kind === "novel" && props.onOpenNovelReader) {
-      props.onOpenNovelReader(item, list, chIdx);
+      const resume =
+        history?.position.kind === "novel" && (!history.chapterId || history.chapterId === list[chIdx].id)
+          ? history.position
+          : undefined;
+      props.onOpenNovelReader(
+        item,
+        list,
+        chIdx,
+        resume?.blockIndex ?? 0,
+        resume?.charOffset ?? 0,
+        resume?.scrollY ?? 0,
+      );
       return;
     }
     const resume = history?.position.kind === "manga" && (!history.chapterId || history.chapterId === list[chIdx].id)

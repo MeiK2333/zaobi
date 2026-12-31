@@ -38,6 +38,7 @@ const reader = () => open("./test/novel_translation.fixture.tsx", { clock: {}, l
 
 test("novel translation waits for permission, retries only the failed batch and toggles locally", async () => {
   const app = await reader();
+  await app.keyboard.press("m");
   await app.press("role:button[翻译本章]");
   await app.press("role:button[取消]");
   expect(app.storage().call1).toBe(undefined);
@@ -49,16 +50,17 @@ test("novel translation waits for permission, retries only the failed batch and 
   await app.press("role:button[重试]");
   await app.waitFor("role:button[查看原文]");
   expect(app.storage().call3).toBe("Paragraph 30");
-  expect(app.texts()).toContain("译文 Paragraph 0");
+  expect(app.texts()).toContain("\u3000\u3000译文 Paragraph 0");
   await app.press("role:button[查看原文]");
   expect(app.texts()).toContain("Paragraph 0");
   await app.press("role:button[查看译文]");
-  expect(app.texts()).toContain("译文 Paragraph 0");
+  expect(app.texts()).toContain("\u3000\u3000译文 Paragraph 0");
   expect(app.storage().call4).toBe(undefined);
 });
 
 test("novel translation cancellation prevents later batches", async () => {
   const app = await reader();
+  await app.keyboard.press("m");
   await app.press("role:button[翻译本章]");
   await app.press("role:button[翻译为简体中文]");
   await app.press("role:button[取消翻译]");
@@ -70,28 +72,33 @@ test("novel translation cancellation prevents later batches", async () => {
 
 test("novel translation discards late results after chapter navigation", async () => {
   const app = await reader();
-  await app.scroll("id:novel-scroll", 2000);
+  await app.keyboard.press("m");
   await app.press("role:button[翻译本章]");
   await app.press("role:button[翻译为简体中文]");
   await app.press("role:button[下一章]");
   await app.clock!.runFor(500);
   expect(app.storage().call2).toBe(undefined);
   expect(app.texts()).toContain("Next chapter");
+  await app.keyboard.press("m");
   expect(app.texts()).toContain("翻译本章");
 });
 
 test("novel translation anchors the paragraph after text reflows", async () => {
   const app = await reader();
+  await app.keyboard.press("m");
+  await app.press("id:novel-toggle-mode");
   await app.press("role:button[翻译本章]");
   await app.press("role:button[翻译为简体中文]");
   await app.waitFor("role:button[重试]");
+  await app.keyboard.press("m");
   await app.scroll("id:novel-scroll", 300);
   const y = app.layout("Paragraph 10")!.y - app.layout("id:novel-scroll")!.y;
   expect(app.layout("Paragraph 1")!.clipped).toBe(true);
   await app.press("role:button[重试]");
-  await app.waitFor("role:button[查看原文]");
-  const translatedY = app.layout("译文 Paragraph 10")!.y - app.layout("id:novel-scroll")!.y;
+  await app.waitFor("\u3000\u3000译文 Paragraph 10");
+  const translatedY = app.layout("\u3000\u3000译文 Paragraph 10")!.y - app.layout("id:novel-scroll")!.y;
   expect(Math.abs(y - translatedY) < 2).toBe(true);
+  await app.keyboard.press("m");
   await app.press("role:button[查看原文]");
   expect(Math.abs(y - (app.layout("Paragraph 10")!.y - app.layout("id:novel-scroll")!.y)) < 2).toBe(true);
 });
@@ -107,6 +114,7 @@ test("novel translation shortcut opens the notice and Escape dismisses without s
 
 test("novel translation leaves room for reader commands in narrow English windows", async () => {
   const app = await open("./test/novel_translation.fixture.tsx", { clock: {}, locale: "en", width: 320, height: 640 });
+  await app.keyboard.press("m");
   const back = app.layout("role:button[Back]")!;
   const translate = app.layout("role:button[Translate chapter]")!;
   expect(back.y + back.height <= translate.y || back.x + back.width <= translate.x).toBe(true);

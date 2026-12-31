@@ -66,7 +66,7 @@ export interface LibraryEntry {
 }
 
 export type ReadPosition =
-  | { kind: "novel"; scrollY: number; blockIndex: number }
+  | { kind: "novel"; scrollY: number; blockIndex: number; charOffset?: number }
   | { kind: "manga"; page: number; total: number; fraction?: number }
   | { kind: "illustration"; index: number };
 
@@ -104,7 +104,9 @@ export interface MangaPreferences {
   offset: boolean;
 }
 
-export type NovelTheme = "system" | "paper" | "sepia" | "night";
+export type NovelReadMode = "paged" | "scroll";
+
+export type NovelTheme = "system" | "paper" | "sepia" | "green" | "night";
 
 export interface ReaderSettings {
   mangaMode: MangaReadMode;
@@ -112,18 +114,24 @@ export interface ReaderSettings {
   mangaOffset?: boolean;
   mangaByItem?: Record<string, MangaPreferences>;
   mangaHintSeen?: boolean;
+  novelMode: NovelReadMode;
   novelFontSize: number;
   novelLineHeight: number;
   novelParagraphGap: number;
   novelHorizontalPadding: number;
+  novelFirstLineIndent: boolean;
+  novelSingleColumn: boolean;
   novelTheme: NovelTheme;
 }
 
 export const DEFAULT_READER_SETTINGS: ReaderSettings = {
   mangaMode: "webtoon",
+  novelMode: "paged",
   novelFontSize: 18,
   novelLineHeight: 1.75,
   novelParagraphGap: 16,
   novelHorizontalPadding: 20,
+  novelFirstLineIndent: true,
+  novelSingleColumn: false,
   novelTheme: "system",
 };

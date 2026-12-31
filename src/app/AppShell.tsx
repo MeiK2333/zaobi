@@ -38,7 +38,15 @@ type ShellRoute =
   | { kind: "detail"; item: MediaItem }
   | { kind: "authorTag"; sourceId: string; mode: "author" | "tag"; target: NamedRef }
   | { kind: "mangaReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number; initialPage?: number; initialFraction?: number }
-  | { kind: "novelReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number }
+  | {
+      kind: "novelReader";
+      item: MediaItem;
+      chapters: Chapter[];
+      chapterIndex: number;
+      initialBlockIndex?: number;
+      initialCharOffset?: number;
+      initialScrollY?: number;
+    }
   | { kind: "illustrationViewer"; item: MediaItem; images: ImageAsset[]; initialIndex: number };
 
 interface NavItemConfig {
@@ -189,8 +197,23 @@ export function AppShell(props: AppShellProps) {
             onOpenIllustrationViewer={(item, images, initialIndex) =>
               pushRoute({ kind: "illustrationViewer", item, images, initialIndex })
             }
-            onOpenNovelReader={(item, chapters, chapterIndex) =>
-              pushRoute({ kind: "novelReader", item, chapters, chapterIndex })
+            onOpenNovelReader={(
+              item,
+              chapters,
+              chapterIndex,
+              initialBlockIndex,
+              initialCharOffset,
+              initialScrollY,
+            ) =>
+              pushRoute({
+                kind: "novelReader",
+                item,
+                chapters,
+                chapterIndex,
+                initialBlockIndex,
+                initialCharOffset,
+                initialScrollY,
+              })
             }
             onOpenAuthor={(sourceId, target) =>
               pushRoute({ kind: "authorTag", sourceId, mode: "author", target })
@@ -227,6 +250,9 @@ export function AppShell(props: AppShellProps) {
             item={route.item}
             chapters={route.chapters}
             initialChapterIndex={route.chapterIndex}
+            initialBlockIndex={route.initialBlockIndex}
+            initialCharOffset={route.initialCharOffset}
+            initialScrollY={route.initialScrollY}
             onClose={popRoute}
           />
         );

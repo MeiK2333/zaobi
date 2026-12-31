@@ -666,12 +666,14 @@ test("MangaReader and IllustrationViewer support mode switching and navigation",
   await app.press("id:illustration-toggle-original");
   expect(app.texts()).toContain("原图模式");
 
-  // Switch fixture to NovelReader via Back button
+  // Switch fixture to NovelReader via Back button (starts immersive)
   await app.press("id:illustration-viewer-back");
-  expect(app.texts()).toContain("Demo Novel");
   expect(app.texts()).toContain("It is a truth universally acknowledged.");
   expect(app.texts()).toContain("Frontispiece");
 
+  // Open immersive menu to access book title and typography settings
+  await app.keyboard.press("m");
+  expect(app.texts()).toContain("Demo Novel");
   await app.press("id:novel-open-settings");
   expect(app.texts()).toContain("阅读排版设置");
   await app.press("id:novel-font-inc");

@@ -7,7 +7,19 @@
   "theme": {
     "cssVars": {
       "theme": {
-        "radius": 10
+        "radius": 10,
+        "reader-paper": "#faf8f3",
+        "reader-paper-foreground": "#1f1e1b",
+        "reader-paper-muted": "#6b675e",
+        "reader-sepia": "#f3ead8",
+        "reader-sepia-foreground": "#3b2f1e",
+        "reader-sepia-muted": "#7c6a51",
+        "reader-green": "#e3efe4",
+        "reader-green-foreground": "#1f3324",
+        "reader-green-muted": "#55715c",
+        "reader-night": "#121417",
+        "reader-night-foreground": "#d6d8dc",
+        "reader-night-muted": "#828894"
       },
       "light": {
         "background": "#faf9f6",
