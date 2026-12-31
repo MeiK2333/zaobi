@@ -55,6 +55,34 @@ test("pagination splits long chapters, respects wide double-column, and preserve
   const midAnchor = narrow.pages[1].startAnchor;
   const restoredIdx = findPageForAnchor(wide.pages, midAnchor);
   expect(restoredIdx >= 0 && restoredIdx < wide.pages.length).toBe(true);
+
+  // Every page's own startAnchor must resolve back to that exact page, including
+  // a final two-column page that only fills the left column mid-paragraph.
+  for (let i = 0; i < wide.pages.length; i++) {
+    expect(findPageForAnchor(wide.pages, wide.pages[i].startAnchor)).toBe(i);
+  }
+});
+
+test("two-column novel reader returns to the actual last page when stepping back from the next chapter", async () => {
+  const app = await openReader(1100, 700);
+  expect(app.texts()).toContain("第一章 启程");
+
+  // Advance to the end of chapter 1 and cross into chapter 2, recording chapter 1's last page label.
+  let lastCh1PageLabel = "";
+  for (let i = 0; i < 12; i++) {
+    const texts = app.texts();
+    if (texts.includes("第二章 星门")) break;
+    const label = texts.find((line) => /^第 \d+ \/ \d+ 页/.test(line));
+    if (label) lastCh1PageLabel = label;
+    await app.press("id:novel-paged-viewport", { position: { x: 1000, y: 350 } });
+  }
+  expect(app.texts()).toContain("第二章 星门");
+  expect(lastCh1PageLabel).not.toBe("");
+
+  // Step back from page 1 of chapter 2: must land on chapter 1's last page, not the second-to-last.
+  await app.press("id:novel-paged-viewport", { position: { x: 100, y: 350 } });
+  expect(app.texts()).toContain("第一章 启程");
+  expect(app.texts()).toContain(lastCh1PageLabel);
 });
 
 const openReader = (width = 390, height = 844) =>

@@ -52,6 +52,7 @@ export interface NovelReaderProps {
 
 export function NovelReader(props: NovelReaderProps) {
   const chapterIndex = signal(props.initialChapterIndex);
+  const loadedChapterIndex = signal(props.preloadedBlocks ? props.initialChapterIndex : -1);
   const blocks = signal<NovelBlock[]>(props.preloadedBlocks ?? []);
   const loading = signal(!props.preloadedBlocks);
   const error = signal<{ message: string; code?: string } | null>(null);
@@ -199,6 +200,8 @@ export function NovelReader(props: NovelReaderProps) {
     if (!pages.length) return;
     untracked(() => {
       if (pendingStartAtEnd) {
+        // Wait until the target chapter's blocks are actually loaded before consuming startAtEnd.
+        if (loadedChapterIndex() !== chapterIndex()) return;
         pendingStartAtEnd = false;
         const lastIdx = pages.length - 1;
         pageIndex.set(lastIdx);
@@ -445,8 +448,35 @@ export function NovelReader(props: NovelReaderProps) {
     const targetChar = Math.max(0, options?.charOffset ?? 0);
     const targetScrollY = Math.max(0, options?.scrollY ?? 0);
 
+    const cached =
+      chapterCache.get(idx) ??
+      (props.preloadedBlocks && idx === props.initialChapterIndex ? props.preloadedBlocks : undefined);
+
+    if (cached) {
+      batch(() => {
+        chapterIndex.set(idx);
+        loadedChapterIndex.set(idx);
+        blocks.set(cached);
+        scrollSegments.set([{ chapterIndex: idx, chapter: ch, blocks: cached }]);
+        loading.set(false);
+        error.set(null);
+        nextChapterLoading.set(false);
+        nextChapterError.set(null);
+        pendingStartAtEnd = startAtEnd;
+        anchor.set({ blockIndex: targetBlock, charOffset: targetChar });
+        scrollInitialBlock.set(targetBlock);
+        scrollInitialY.set(targetScrollY);
+        lastScrollY = targetScrollY;
+        scrollProgress.set(0);
+      });
+      if (options?.announce) notify(ch.title);
+      prefetchAdjacent(idx);
+      return;
+    }
+
     batch(() => {
       chapterIndex.set(idx);
+      loading.set(true);
       error.set(null);
       nextChapterLoading.set(false);
       nextChapterError.set(null);
@@ -458,15 +488,11 @@ export function NovelReader(props: NovelReaderProps) {
       scrollProgress.set(0);
     });
 
-    const cached = chapterCache.get(idx);
-    if (!cached && !(props.preloadedBlocks && idx === props.initialChapterIndex)) {
-      loading.set(true);
-    }
-
     try {
       const content = await fetchChapterBlocks(idx);
       if (run !== loadRunId || disposed) return;
       batch(() => {
+        loadedChapterIndex.set(idx);
         blocks.set(content);
         scrollSegments.set([{ chapterIndex: idx, chapter: ch, blocks: content }]);
         loading.set(false);
@@ -517,6 +543,7 @@ export function NovelReader(props: NovelReaderProps) {
     resetTranslation();
     batch(() => {
       chapterIndex.set(nextIdx);
+      loadedChapterIndex.set(nextIdx);
       blocks.set(seg.blocks);
     });
     prefetchAdjacent(nextIdx);

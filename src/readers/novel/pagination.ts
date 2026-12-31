@@ -393,9 +393,13 @@ export function findPageForAnchor(pages: NovelPage[], anchor: NovelAnchor): numb
     const afterStart =
       anchor.blockIndex > startAnchor.blockIndex ||
       (anchor.blockIndex === startAnchor.blockIndex && anchor.charOffset >= startAnchor.charOffset);
+    // `endAnchor.charOffset` is an exclusive character end for text fragments (0 for non-text blocks).
     const beforeEnd =
       anchor.blockIndex < endAnchor.blockIndex ||
-      (anchor.blockIndex === endAnchor.blockIndex && anchor.charOffset <= endAnchor.charOffset);
+      (anchor.blockIndex === endAnchor.blockIndex &&
+        (endAnchor.charOffset === 0
+          ? anchor.charOffset <= 0
+          : anchor.charOffset < endAnchor.charOffset));
     if (afterStart && beforeEnd) return i;
     if (afterStart) best = i;
   }
