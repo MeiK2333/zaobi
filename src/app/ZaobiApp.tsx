@@ -7,6 +7,7 @@ import {
   nativeEchDriver,
 } from "../core/bridge";
 import { loadSavedLocale } from "../core/i18n";
+import { loadManhuabikaSession } from "../core/manhuabikaSession";
 import { loadPixivSettings } from "../core/pixivSettings";
 import { refreshStore } from "../core/store";
 import { loadSavedAppearance } from "../core/theme";
@@ -134,7 +135,9 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   effect(() => {
     void loadSavedLocale();
     void loadSavedAppearance();
-    void loadPixivSettings().then(() => preferencesReady.set(true));
+    void Promise.all([loadPixivSettings(), loadManhuabikaSession()]).then(() =>
+      preferencesReady.set(true),
+    );
     void refreshStore().catch(() => undefined);
     // Start after the effect's tracking phase; startup writes its own progress signals.
     const initialRun = runId;

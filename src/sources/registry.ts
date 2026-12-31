@@ -3,6 +3,7 @@ import type { MediaKind } from "../core/types";
 import { createPixivSource } from "./illustration/pixiv";
 import { createEhentaiSource } from "./manga/ehentai";
 import { createJmSource } from "./manga/jm";
+import { createManhuabikaSource } from "./manga/manhuabika";
 import { createMangaCopySource } from "./manga/mangacopy";
 import { createManhuaguiSource } from "./manga/manhuagui";
 import { createNhentaiSource } from "./manga/nhentai";
@@ -25,6 +26,7 @@ const BUILTIN_SOURCES: SourceAdapter[] = [
   createJmSource(),
   createNhentaiSource(),
   createEhentaiSource(),
+  createManhuabikaSource(),
   createPixivSource(),
   createPixivNovelSource(),
   createBanshanrenSource(),

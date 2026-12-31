@@ -2,7 +2,7 @@ import { Http, type HttpFetchRequest, type HttpFetchResponse } from "../core/bri
 import { httpStatusError, requestErrorCode } from "../core/errors";
 import type { Chapter, ImageAsset, MediaItem, MediaKind, NovelBlock } from "../core/types";
 
-export { httpStatusError };
+export { SOURCE_INVALID_CREDENTIALS, SOURCE_LOGIN_REQUIRED, httpStatusError } from "../core/errors";
 
 export interface HttpTransport {
   fetch(req: HttpFetchRequest): Promise<HttpFetchResponse>;

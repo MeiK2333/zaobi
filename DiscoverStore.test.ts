@@ -1,6 +1,11 @@
 import { expect, open, test } from "nsh/test";
 import { setLocale } from "nsh/i18n";
-import { discoverStore, invalidatePixivSearch, resetDiscoverStore } from "./src/core/discoverStore";
+import {
+  discoverStore,
+  invalidateDiscover,
+  invalidatePixivSearch,
+  resetDiscoverStore,
+} from "./src/core/discoverStore";
 import { STRICT_MODE_BLOCKED } from "./src/core/errors";
 import type { MediaItem } from "./src/core/types";
 import { registerSource } from "./src/sources/registry";
@@ -110,6 +115,39 @@ test("Pixiv search changes invalidate both sections, not rankings, and reject la
   expect(art.items()).toEqual([]);
   await novels.activate();
   expect(novels.items()[0].title).toBe("novel");
+});
+
+test("Invalidating a source drops its pages so it reloads on the next activation", async () => {
+  resetDiscoverStore();
+  let loads = 0;
+  registerSource({
+    id: "reset-me",
+    name: "reset-me",
+    kinds: ["novel"],
+    async discover() {
+      loads += 1;
+      return page("reloaded");
+    },
+    async search() {
+      return page("unused");
+    },
+    async getDetail() {
+      throw new Error("unexpected detail");
+    },
+  });
+  const store = discoverStore("reset-me");
+
+  await store.activate();
+  expect(store.items().length).toBe(1);
+  expect(loads).toBe(1);
+
+  invalidateDiscover("reset-me");
+  expect(store.items()).toEqual([]);
+  expect(store.error()).toBe(null);
+
+  await store.activate();
+  expect(loads).toBe(2);
+  expect(store.items().length).toBe(1);
 });
 
 test("Strict-mode failures explain the mode instead of showing the native error", async () => {

@@ -1,6 +1,11 @@
 import { expect, test } from "nsh/test";
 import { setLocale } from "nsh/i18n";
-import { httpStatusError, requestErrorMessage } from "./src/core/errors";
+import {
+  SOURCE_INVALID_CREDENTIALS,
+  SOURCE_LOGIN_REQUIRED,
+  httpStatusError,
+  requestErrorMessage,
+} from "./src/core/errors";
 
 test("Common HTTP failures explain what happened and how to recover", () => {
   setLocale("zh-CN");
@@ -39,4 +44,19 @@ test("Stored failures and native connection errors stay readable", () => {
       }),
     ),
   ).toBe("无法连接到站点，请检查网络连接后重试。");
+});
+
+test("Source sign-in failures explain the required action", () => {
+  setLocale("zh-CN");
+
+  expect(
+    requestErrorMessage(
+      Object.assign(new Error("sign-in required"), { code: SOURCE_LOGIN_REQUIRED }),
+    ),
+  ).toBe("此内容源需要登录，请在站点设置中登录后重试。");
+  expect(
+    requestErrorMessage(
+      Object.assign(new Error("invalid credentials"), { code: SOURCE_INVALID_CREDENTIALS }),
+    ),
+  ).toBe("邮箱或密码不正确。");
 });

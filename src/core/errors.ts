@@ -9,6 +9,12 @@ export const NETWORK_ERROR = "ERR_NETWORK";
 /** A response arrived with a non-success HTTP status. */
 export const HTTP_STATUS_ERROR = "ERR_HTTP_STATUS";
 
+/** A content source requires the user to sign in before it returns this resource. */
+export const SOURCE_LOGIN_REQUIRED = "ERR_SOURCE_LOGIN_REQUIRED";
+
+/** A content source rejected the supplied sign-in credentials. */
+export const SOURCE_INVALID_CREDENTIALS = "ERR_SOURCE_INVALID_CREDENTIALS";
+
 /** Read the stable failure code attached to a native or source error. */
 export function requestErrorCode(error: unknown): string | undefined {
   if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
@@ -70,6 +76,12 @@ export function requestErrorMessage(error: unknown): string {
   }
   if (code === NETWORK_ERROR) {
     return t("network.error.connectionFailed");
+  }
+  if (code === SOURCE_LOGIN_REQUIRED) {
+    return t("network.error.sourceLoginRequired");
+  }
+  if (code === SOURCE_INVALID_CREDENTIALS) {
+    return t("network.error.sourceInvalidCredentials");
   }
 
   const message = error instanceof Error ? error.message : String(error);

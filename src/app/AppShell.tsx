@@ -9,6 +9,7 @@ import { NetworkStatusBadge } from "../components/NetworkStatusBadge";
 import { AuthorTagPage } from "../pages/AuthorTagPage";
 import { DetailPage } from "../pages/DetailPage";
 import { HomePage } from "../pages/HomePage";
+import { ManhuabikaSettingsPage } from "../pages/ManhuabikaSettingsPage";
 import { SitePage } from "../pages/SitePage";
 import { PixivSettingsPage } from "../pages/PixivSettingsPage";
 import type { Site } from "../sites/registry";
@@ -30,6 +31,7 @@ type ShellRoute =
   | { kind: "root" }
   | { kind: "site"; site: Site }
   | { kind: "pixivSettings" }
+  | { kind: "manhuabikaSettings" }
   | { kind: "gallery" }
   | { kind: "spike" }
   | { kind: "detail"; item: MediaItem }
@@ -156,12 +158,20 @@ export function AppShell(props: AppShellProps) {
             initialSection={lastSections.get(route.site.id)}
             onSectionChange={(id) => lastSections.set(route.site.id, id)}
             onBack={popRoute}
-            onSettings={() => pushRoute({ kind: "pixivSettings" })}
+            onSettings={() =>
+              pushRoute(
+                route.site.id === "manhuabika"
+                  ? { kind: "manhuabikaSettings" }
+                  : { kind: "pixivSettings" },
+              )
+            }
             onSelectMedia={openDetail}
           />
         );
       case "pixivSettings":
         return <PixivSettingsPage onBack={popRoute} />;
+      case "manhuabikaSettings":
+        return <ManhuabikaSettingsPage onBack={popRoute} />;
       case "gallery":
         return <Gallery onClose={popRoute} />;
       case "spike":

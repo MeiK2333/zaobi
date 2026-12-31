@@ -8,6 +8,7 @@ import dingdianXiaoshuoIcon from "../../assets/sites/dingdian_xiaoshuo.png";
 import dushu96Icon from "../../assets/sites/dushu96.png";
 import ehentaiIcon from "../../assets/sites/ehentai.png";
 import jmIcon from "../../assets/sites/jm.png";
+import manhuabikaIcon from "../../assets/sites/manhuabika.png";
 import mangacopyIcon from "../../assets/sites/mangacopy.png";
 import manhuaguiIcon from "../../assets/sites/manhuagui.svg";
 import nhentaiIcon from "../../assets/sites/nhentai.svg";
@@ -24,6 +25,7 @@ const siteIcons: Record<string, ImageAsset> = {
   mangacopy: mangacopyIcon,
   manhuagui: manhuaguiIcon,
   jm: jmIcon,
+  manhuabika: manhuabikaIcon,
   nhentai: nhentaiIcon,
   ehentai: ehentaiIcon,
   pixiv: pixivIcon,

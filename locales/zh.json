@@ -34,7 +34,9 @@
       "httpRateLimited": "请求过于频繁，站点暂时限制了访问（HTTP 429）。请稍后重试。",
       "httpClient": "站点无法完成这次请求（HTTP %{status}）。",
       "httpServer": "站点服务器出错（HTTP %{status}），请稍后重试。",
-      "httpStatus": "站点返回了 HTTP %{status}，请求未成功。"
+      "httpStatus": "站点返回了 HTTP %{status}，请求未成功。",
+      "sourceLoginRequired": "此内容源需要登录，请在站点设置中登录后重试。",
+      "sourceInvalidCredentials": "邮箱或密码不正确。"
     }
   },
   "ui": {
@@ -86,6 +88,24 @@
       "imageUnavailable": "未能取得测试图片，请检查网络后重试。",
       "latencyMs": "%{ms} 毫秒"
     }
+  },
+  "manhuabika": {
+    "title": "哔咔漫画账号",
+    "settings": "哔咔漫画账号",
+    "description": "使用哔咔账号登录。登录令牌只保存在本机，不保存密码。",
+    "email": "邮箱",
+    "password": "密码",
+    "login": "登录",
+    "loggingIn": "正在登录…",
+    "logout": "退出登录",
+    "signedIn": "已登录",
+    "emailRequired": "请输入邮箱。",
+    "passwordRequired": "请输入密码。",
+    "invalidCredentials": "邮箱或密码不正确。",
+    "registerHint": "还没有账号？请先在 manhuabika.com 注册。",
+    "loginRequired": "需要登录哔咔漫画",
+    "loginRequiredHint": "登录后才能浏览和阅读漫画。",
+    "loginAction": "登录…"
   },
   "nav": {
     "discover": "首页",

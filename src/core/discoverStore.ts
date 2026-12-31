@@ -144,6 +144,14 @@ function createDiscoverStore(sourceId: string) {
         status.set("idle");
       });
     },
+    /** Drop every loaded page so the next activation starts from an empty session. */
+    invalidate() {
+      runId++;
+      batch(() => {
+        clearResults();
+        status.set("idle");
+      });
+    },
   };
 }
 
@@ -151,6 +159,11 @@ function createDiscoverStore(sourceId: string) {
 export function invalidatePixivSearch(): void {
   stores.get("pixiv")?.invalidateSearch();
   stores.get("pixiv-novel")?.invalidateSearch();
+}
+
+/** Drop a source's loaded pages, including a signed-out failure, before it is shown again. */
+export function invalidateDiscover(sourceId: string): void {
+  stores.get(sourceId)?.invalidate();
 }
 
 /** Test fixtures reset the session before mounting their shell. */

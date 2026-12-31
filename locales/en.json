@@ -34,7 +34,9 @@
       "httpRateLimited": "Too many requests: the site is temporarily limiting access (HTTP 429). Try again later.",
       "httpClient": "The site could not complete this request (HTTP %{status}).",
       "httpServer": "The site's server failed (HTTP %{status}). Try again later.",
-      "httpStatus": "The site returned HTTP %{status}; the request was not successful."
+      "httpStatus": "The site returned HTTP %{status}; the request was not successful.",
+      "sourceLoginRequired": "This source requires signing in. Sign in from the site settings and try again.",
+      "sourceInvalidCredentials": "The email or password is incorrect."
     }
   },
   "ui": {
@@ -86,6 +88,24 @@
       "imageUnavailable": "Could not load a test image. Check your network and try again.",
       "latencyMs": "%{ms} ms"
     }
+  },
+  "manhuabika": {
+    "title": "Manhuabika account",
+    "settings": "Manhuabika account",
+    "description": "Sign in with your Manhuabika account. The sign-in token stays on this device; your password is not saved.",
+    "email": "Email",
+    "password": "Password",
+    "login": "Sign in",
+    "loggingIn": "Signing in…",
+    "logout": "Sign out",
+    "signedIn": "Signed in",
+    "emailRequired": "Enter your email.",
+    "passwordRequired": "Enter your password.",
+    "invalidCredentials": "The email or password is incorrect.",
+    "registerHint": "No account? Create one at manhuabika.com first.",
+    "loginRequired": "Sign in to Manhuabika",
+    "loginRequiredHint": "Sign in to browse and read manga.",
+    "loginAction": "Sign in…"
   },
   "nav": {
     "discover": "Home",
