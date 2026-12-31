@@ -133,7 +133,7 @@ export function DiscoverPage(props: DiscoverPageProps) {
         ) : browse.loading() ? (
           <View class="items-center justify-center gap-2">
             <Spinner />
-            <Text>{t("ui.spinner.loading")}</Text>
+            <Text class="text-sm text-muted-foreground">{t("ui.spinner.loading")}</Text>
           </View>
         ) : browse.hasNext() ? (
           <View class="items-center">
