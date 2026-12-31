@@ -183,6 +183,74 @@ export function parseManhuaguiSearchHtml(html: string): MediaItem[] {
   return items;
 }
 
+interface ManhuaguiChapterEntry {
+  href: string;
+  title: string;
+}
+
+function chapterLinksIn(chunk: string): ManhuaguiChapterEntry[] {
+  return [...chunk.matchAll(/<a\s+href="(\/comic\/\d+\/\d+\.html)"[^>]*title="([^"]+)"/gi)].map(
+    (match) => ({ href: match[1], title: decodeEntities(match[2]) }),
+  );
+}
+
+function chapterNumericId(href: string): number {
+  const match = href.match(/\/(\d+)\.html$/);
+  return match ? Number.parseInt(match[1], 10) : Number.NaN;
+}
+
+/**
+ * Manhuagui splits long chapter lists into several `.chapter-list` blocks (one per page)
+ * and renders the newest page first. Grouping by the preceding section heading and ordering
+ * by the numeric chapter id restores one ascending reading list per section, including when
+ * the site appends new chapters to a section as extra blocks.
+ */
+function parseManhuaguiChapterEntries(html: string): ManhuaguiChapterEntry[] {
+  const headingEnds: number[] = [];
+  for (const heading of html.matchAll(/<h[2-4][^>]*>[\s\S]*?<\/h[2-4]>/gi)) {
+    headingEnds.push((heading.index ?? 0) + heading[0].length);
+  }
+
+  const sections = new Map<number, ManhuaguiChapterEntry[]>();
+  for (const block of html.matchAll(/<div\s+class="chapter-list[^"]*"[^>]*>([\s\S]*?)<\/div>/gi)) {
+    const entries = chapterLinksIn(block[1]);
+    if (entries.length === 0) continue;
+
+    let section = -1;
+    for (let i = 0; i < headingEnds.length; i++) {
+      if (headingEnds[i] > (block.index ?? 0)) break;
+      section = i;
+    }
+    const bucket = sections.get(section);
+    if (bucket) bucket.push(...entries);
+    else sections.set(section, entries);
+  }
+
+  if (sections.size === 0) {
+    const entries = chapterLinksIn(html);
+    if (entries.length > 0) sections.set(-1, entries);
+  }
+
+  const ordered: ManhuaguiChapterEntry[] = [];
+  const seen = new Set<string>();
+  const groups = [...sections.entries()].sort((a, b) => a[0] - b[0]).map(([, entries]) => entries);
+  for (const entries of groups) {
+    const sorted = entries
+      .map((entry, position) => ({ entry, position, id: chapterNumericId(entry.href) }))
+      .sort((a, b) => {
+        const aId = Number.isNaN(a.id) ? Number.POSITIVE_INFINITY : a.id;
+        const bId = Number.isNaN(b.id) ? Number.POSITIVE_INFINITY : b.id;
+        return aId - bId || a.position - b.position;
+      });
+    for (const { entry } of sorted) {
+      if (seen.has(entry.href)) continue;
+      seen.add(entry.href);
+      ordered.push(entry);
+    }
+  }
+  return ordered;
+}
+
 export function parseManhuaguiDetailHtml(comicId: string, html: string): MediaDetailResult {
   const titleMatch = html.match(/<h1>([^<]+)<\/h1>/i);
   const title = titleMatch ? decodeEntities(titleMatch[1]) : `#${comicId}`;
@@ -217,32 +285,9 @@ export function parseManhuaguiDetailHtml(comicId: string, html: string): MediaDe
     if (decoded) chapterScope = decoded;
   }
 
-  // Extract chapter links inside `.chapter-list` (or full scope), preserving ascending reading order
-  const listBlocks = [...chapterScope.matchAll(/<div\s+class="chapter-list[^"]*"[^>]*>([\s\S]*?)<\/div>/gi)];
-  const rawChapters: Array<{ href: string; title: string }> = [];
-  const seen = new Set<string>();
-
-  const collectFrom = (chunk: string, reverseOrder: boolean) => {
-    const found: Array<{ href: string; title: string }> = [];
-    for (const cm of chunk.matchAll(/<a\s+href="(\/comic\/\d+\/\d+\.html)"[^>]*title="([^"]+)"/gi)) {
-      found.push({ href: cm[1], title: decodeEntities(cm[2]) });
-    }
-    const ordered = reverseOrder ? found.reverse() : found;
-    for (const entry of ordered) {
-      if (seen.has(entry.href)) continue;
-      seen.add(entry.href);
-      rawChapters.push(entry);
-    }
-  };
-
-  if (listBlocks.length > 0) {
-    for (const block of listBlocks) {
-      // Manhuagui lists chapters newest-first within each UL block
-      collectFrom(block[1], true);
-    }
-  } else {
-    collectFrom(chapterScope, false);
-  }
+  // The site renders the newest page first; per-section ordering by chapter id restores
+  // ascending reading order even when a section spans multiple `.chapter-list` blocks.
+  const rawChapters = parseManhuaguiChapterEntries(chapterScope);
 
   const chapters: Chapter[] = rawChapters.map((entry, idx) => {
     const chId = entry.href.match(/\/(\d+)\.html$/)?.[1] ?? String(idx + 1);
