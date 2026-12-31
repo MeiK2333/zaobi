@@ -1,5 +1,5 @@
 import { expect, open, test } from "nsh/test";
-import { Db, Downloads, Ech, ImageCache } from "zaobi-native";
+import { Db, Downloads, Ech, Http, ImageCache } from "zaobi-native";
 import { formatBytes } from "./src/core/format";
 import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
 import { createJmSource, normalizeJmId } from "./src/sources/manga/jm";
@@ -71,6 +71,15 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("你的运营商有可能看到你访问的站点");
     await app.press("id:settings-mode-strict");
     expect(app.texts()).toContain("你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问");
+    expect(app.texts()).toContain("同站点请求并发上限");
+    const initialConcurrency = await Http.getMaxConcurrentPerSite();
+    const targetConcurrency = initialConcurrency === 8 ? 5 : 8;
+    await app.press("id:settings-site-concurrency");
+    await app.press(`role:option[${targetConcurrency}]`);
+    expect(await Http.getMaxConcurrentPerSite()).toBe(targetConcurrency);
+    await app.press("id:settings-site-concurrency");
+    await app.press(`role:option[${initialConcurrency}]`);
+    expect(await Http.getMaxConcurrentPerSite()).toBe(initialConcurrency);
     expect(app.texts()).toContain("离线下载");
     expect(app.texts()).toContain("数据备份与恢复");
     expect(app.texts()).toContain("本地缓存");

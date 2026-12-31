@@ -1,6 +1,8 @@
-import { Text, View, windowSize } from "nsh";
+import { List, Text, View, windowSize } from "nsh";
+import { ImageCache } from "../core/bridge";
 import { t } from "../core/i18n";
 import type { MediaItem } from "../core/types";
+import { rewritePixivImageUrl } from "../sources/pixivImage";
 import { Badge, Button, Surface } from "../ui";
 import { CachedImage } from "./CachedImage";
 
@@ -74,10 +76,32 @@ export function MediaGrid(props: MediaGridProps) {
   };
 
   return (
-    <View testID="media-grid" class="w-full gap-3">
-      {rows().map((row) => (
-        <View class="w-full flex-row gap-3">
-          {row.map((item) =>
+    <List
+      testID="media-grid"
+      viewport="parent"
+      class="w-full"
+      each={rows()}
+      estimatedItemSize={300}
+      keyExtractor={(row, idx) =>
+        row.map((item) => item?.id ?? "_").join("|") || `row-${idx}`
+      }
+      onPrefetch={({ first, last }) => {
+        const prefetchItems = rows()
+          .slice(first, last + 1)
+          .flat()
+          .filter((item): item is MediaItem => item !== null && Boolean(item.coverUrl))
+          .map((item) => ({
+            url: rewritePixivImageUrl(item.coverUrl),
+            referer: item.coverReferer,
+          }));
+        if (prefetchItems.length > 0) {
+          void ImageCache.prefetch(prefetchItems).catch(() => undefined);
+        }
+      }}
+    >
+      {(row) => (
+        <View class="w-full flex-row gap-3 pb-3">
+          {row().map((item) =>
             item ? (
               <View testID={`media-cell-${item.id}`} class="flex-1 min-w-0">
                 <MediaCard item={item} onPress={props.onSelect} />
@@ -87,7 +111,7 @@ export function MediaGrid(props: MediaGridProps) {
             ),
           )}
         </View>
-      ))}
-    </View>
+      )}
+    </List>
   );
 }

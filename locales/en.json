@@ -169,7 +169,9 @@
     },
     "network": {
       "reconnectEch": "Reconnect DoH + ECH",
-      "useDirect": "Switch to direct mode"
+      "useDirect": "Switch to direct mode",
+      "siteConcurrency": "Max concurrent requests per site",
+      "siteConcurrencyError": "Could not save the concurrency limit. Try again."
     },
     "storage": {
       "imageCacheTitle": "Local cache",

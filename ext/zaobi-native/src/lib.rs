@@ -150,6 +150,16 @@ impl Http {
     pub async fn fetch(req: HttpFetchRequest) -> std::result::Result<HttpFetchResponse, JsError> {
         run_on_tokio(async move { http_client().fetch(req).await }).await
     }
+
+    /// Return the current maximum concurrent requests allowed per site (host).
+    pub async fn get_max_concurrent_per_site() -> std::result::Result<u32, JsError> {
+        run_on_tokio(async move { http_client().max_concurrent_per_site() }).await
+    }
+
+    /// Update the maximum concurrent requests allowed per site (1..=16).
+    pub async fn set_max_concurrent_per_site(limit: u32) -> std::result::Result<u32, JsError> {
+        run_on_tokio(async move { http_client().set_max_concurrent_per_site(limit) }).await
+    }
 }
 
 /// Disk-backed image cache routed through the native HTTP client.
@@ -171,16 +181,7 @@ impl ImageCache {
             let runtime = tokio_runtime()?;
             for item in items.into_iter().take(16) {
                 runtime.spawn(async move {
-                    let _ = image_cache()
-                        .resolve(
-                            http_client(),
-                            ImageResolveRequest {
-                                url: item.url,
-                                referer: item.referer,
-                                timeout_ms: Some(15_000),
-                            },
-                        )
-                        .await;
+                    let _ = image_cache().prefetch_one(http_client(), item).await;
                 });
             }
             Ok(())

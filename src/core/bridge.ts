@@ -77,6 +77,38 @@ export type SaveImageOutcome =
   | { status: "cancelled" }
   | { status: "unsupported" };
 
+const MAX_RESOLVED_IMAGE_CACHE_ENTRIES = 400;
+const resolvedImageCache = new Map<string, ResolvedImage>();
+
+export function getCachedResolvedImage(url: string): ResolvedImage | undefined {
+  const hit = resolvedImageCache.get(url);
+  if (!hit) return undefined;
+  resolvedImageCache.delete(url);
+  resolvedImageCache.set(url, hit);
+  return hit;
+}
+
+export function setCachedResolvedImage(url: string, info: ResolvedImage): void {
+  if (resolvedImageCache.has(url)) {
+    resolvedImageCache.delete(url);
+  } else if (resolvedImageCache.size >= MAX_RESOLVED_IMAGE_CACHE_ENTRIES) {
+    const oldestKey = resolvedImageCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      resolvedImageCache.delete(oldestKey);
+    }
+  }
+  resolvedImageCache.set(url, info);
+}
+
+export function deleteCachedResolvedImage(url: string): boolean {
+  return resolvedImageCache.delete(url);
+}
+
+/** Clear the in-memory resolved image index (call after clearing or disabling disk cache). */
+export function clearResolvedImageCache(): void {
+  resolvedImageCache.clear();
+}
+
 /**
  * Save a cached image to a user-chosen destination.
  * Desktop uses the native Save File dialog + Rust atomic copy;

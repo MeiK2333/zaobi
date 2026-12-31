@@ -4,6 +4,7 @@ import { ImageCache } from "../../core/bridge";
 import { t } from "../../core/i18n";
 import { readerSettings, recordReadHistory, updateReaderSettings } from "../../core/store";
 import type { Chapter, ImageAsset, MangaReadMode, MediaItem } from "../../core/types";
+import { rewritePixivImageUrl } from "../../sources/pixivImage";
 import { getSource } from "../../sources/registry";
 import { Button, Empty, Separator, Spinner, Toggle, ToggleGroup } from "../../ui";
 
@@ -82,7 +83,7 @@ export function MangaReader(props: MangaReaderProps) {
     const start = Math.max(0, idx - 1);
     const end = Math.min(list.length, idx + 4);
     const slice = list.slice(start, end).map((asset) => ({
-      url: asset.url,
+      url: rewritePixivImageUrl(asset.url),
       referer: asset.referer ?? props.item.coverReferer,
     }));
     if (slice.length > 0) {
@@ -234,7 +235,10 @@ export function MangaReader(props: MangaReaderProps) {
             onPrefetch={({ first, last }) => {
               const items = pages()
                 .slice(first, last + 1)
-                .map((a) => ({ url: a.url, referer: a.referer ?? props.item.coverReferer }));
+                .map((a) => ({
+                  url: rewritePixivImageUrl(a.url),
+                  referer: a.referer ?? props.item.coverReferer,
+                }));
               if (items.length > 0) void ImageCache.prefetch(items).catch(() => undefined);
             }}
           >

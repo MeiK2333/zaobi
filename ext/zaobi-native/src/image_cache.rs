@@ -24,6 +24,8 @@ use crate::jm;
 
 /// Maximum concurrent remote image downloads.
 const MAX_CONCURRENT_DOWNLOADS: usize = 6;
+/// Maximum concurrent background prefetch downloads so visible images keep priority.
+const MAX_CONCURRENT_PREFETCHES: usize = 2;
 /// Default maximum disk cache size (256 MiB).
 const DEFAULT_MAX_CACHE_BYTES: u64 = 256 * 1024 * 1024;
 /// Lower bound accepted from configuration (16 MiB).
@@ -120,6 +122,7 @@ pub(crate) struct ImageCacheManager {
     cache_dir: PathBuf,
     max_bytes: AtomicU64,
     semaphore: Arc<Semaphore>,
+    prefetch_semaphore: Arc<Semaphore>,
     in_flight: Mutex<HashMap<String, Arc<Notify>>>,
 }
 
@@ -136,8 +139,47 @@ impl ImageCacheManager {
             cache_dir,
             max_bytes: AtomicU64::new(max_bytes),
             semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_DOWNLOADS)),
+            prefetch_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_PREFETCHES)),
             in_flight: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Warm the disk cache for a single upcoming image with bounded background concurrency.
+    pub(crate) async fn prefetch_one(
+        &self,
+        http: &HttpClient,
+        item: ImagePrefetchItem,
+    ) -> Result<()> {
+        if self.max_bytes.load(Ordering::Relaxed) == 0 {
+            return Ok(());
+        }
+        let normalized_url = validate_image_url(&item.url)?;
+        let parsed_url = Url::parse(&normalized_url).map_err(|_| NativeError::InvalidInput {
+            field: "url",
+            reason: "must be an absolute http/https URL".into(),
+        })?;
+        let key = cache_key(&cache_key_source(&parsed_url, &normalized_url));
+        if self.find_cached_file(&key).await.is_some() {
+            return Ok(());
+        }
+
+        let _prefetch_permit = self
+            .prefetch_semaphore
+            .acquire()
+            .await
+            .map_err(|_| NativeError::Unexpected("image prefetch semaphore closed".into()))?;
+
+        let _ = self
+            .resolve(
+                http,
+                ImageResolveRequest {
+                    url: normalized_url,
+                    referer: item.referer,
+                    timeout_ms: Some(15_000),
+                },
+            )
+            .await?;
+        Ok(())
     }
 
     /// Resolve an image URL to a local cached file, downloading through `http` on miss.

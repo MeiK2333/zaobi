@@ -1,6 +1,7 @@
 import { Image, List, Scroll, signal, Text, View } from "nsh";
 import appIcon from "../../assets/icon.png";
 import {
+  clearResolvedImageCache,
   ImageCache,
   saveCachedImage,
   type ImageCacheStats,
@@ -143,6 +144,7 @@ function CacheSpikePanel(props: { initialImage?: ResolvedImage }) {
     notice.set(null);
     try {
       await ImageCache.clear();
+      clearResolvedImageCache();
       resolved.set(null);
       decodedSize.set(null);
       await refreshStats();

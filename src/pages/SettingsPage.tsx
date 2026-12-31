@@ -1,12 +1,21 @@
 import { platform, Scroll, signal, Text, View } from "nsh";
 import { exportBackup, importBackupFromFile, importBackupFromText } from "../core/backup";
-import { ImageCache, type EchStatus, type ImageCacheStats, type NetworkMode } from "../core/bridge";
+import {
+  clearResolvedImageCache,
+  ImageCache,
+  type EchStatus,
+  type ImageCacheStats,
+  type NetworkMode,
+} from "../core/bridge";
 import { formatBytes } from "../core/format";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
 import {
   imageCacheLimitBytes,
   IMAGE_CACHE_LIMIT_LEVELS,
   UNLIMITED_IMAGE_CACHE_LIMIT,
+  SITE_CONCURRENCY_LEVELS,
+  siteConcurrencyLimit,
+  setSiteConcurrencyLimit,
   downloadTasks,
   pauseDownloadTask,
   refreshDownloadTasks,
@@ -27,6 +36,7 @@ import {
   Icon,
   IconButton,
   ListItem,
+  Select,
   Separator,
   Slider,
   Surface,
@@ -78,6 +88,8 @@ export function SettingsPage(props: SettingsPageProps) {
   const cacheLimitError = signal<string | null>(null);
   const cacheLimitDialogOpen = signal(false);
   const cacheLimitDraftIndex = signal(1);
+  const siteConcurrencySaving = signal(false);
+  const siteConcurrencyError = signal<string | null>(null);
   const importDialogOpen = signal(false);
   const importText = signal("");
   const backupNotice = signal<string | null>(null);
@@ -99,6 +111,7 @@ export function SettingsPage(props: SettingsPageProps) {
     clearing.set(true);
     try {
       await ImageCache.clear();
+      clearResolvedImageCache();
       await refreshCacheStats();
       clearDialogOpen.set(false);
     } finally {
@@ -130,6 +143,19 @@ export function SettingsPage(props: SettingsPageProps) {
       cacheLimitError.set(t("settings.storage.cacheLimitError"));
     } finally {
       cacheLimitSaving.set(false);
+    }
+  }
+
+  async function selectSiteConcurrency(limit: number) {
+    if (siteConcurrencySaving() || limit === siteConcurrencyLimit()) return;
+    siteConcurrencySaving.set(true);
+    siteConcurrencyError.set(null);
+    try {
+      await setSiteConcurrencyLimit(limit);
+    } catch {
+      siteConcurrencyError.set(t("settings.network.siteConcurrencyError"));
+    } finally {
+      siteConcurrencySaving.set(false);
     }
   }
 
@@ -241,6 +267,35 @@ export function SettingsPage(props: SettingsPageProps) {
                 </Button>
               </View>
             ) : null}
+
+            <Separator />
+
+            <View class="gap-2">
+              <View class="flex-row items-center justify-between gap-3">
+                <Text class="text-sm font-medium text-foreground">
+                  {t("settings.network.siteConcurrency")}
+                </Text>
+                <Select
+                  testID="settings-site-concurrency"
+                  class="w-24"
+                  accessibilityLabel={t("settings.network.siteConcurrency")}
+                  items={SITE_CONCURRENCY_LEVELS.map((limit) => ({
+                    value: String(limit),
+                    label: String(limit),
+                  }))}
+                  value={String(siteConcurrencyLimit())}
+                  disabled={siteConcurrencySaving()}
+                  onChange={({ value }) => {
+                    if (value !== null) void selectSiteConcurrency(Number(value));
+                  }}
+                />
+              </View>
+              {siteConcurrencyError() ? (
+                <Text accessibilityLiveRegion="polite" class="text-xs text-destructive">
+                  {siteConcurrencyError()}
+                </Text>
+              ) : null}
+            </View>
           </Surface>
         </View>
 

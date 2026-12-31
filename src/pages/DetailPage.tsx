@@ -1,5 +1,6 @@
-import { Scroll, signal, Text, View } from "nsh";
+import { List, Scroll, signal, Text, View, windowSize } from "nsh";
 import { CachedImage } from "../components/CachedImage";
+import { ImageCache } from "../core/bridge";
 import { t } from "../core/i18n";
 import {
   enqueueDownloadTask,
@@ -128,6 +129,28 @@ export function DetailPage(props: DetailPageProps) {
   const saved = () => isMediaInLibrary(detailItem().id);
   const hasHistory = () => Boolean(findHistoryForMedia(detailItem().id));
 
+  const imageColumns = () => {
+    const winW = windowSize().width;
+    const contentW = Math.min(winW, 896) - 40;
+    if (contentW < 420) return 2;
+    if (contentW < 640) return 3;
+    return 4;
+  };
+
+  const imageRows = () => {
+    const cols = imageColumns();
+    const list = images();
+    const rows: Array<Array<{ img: ImageAsset; idx: number } | null>> = [];
+    for (let i = 0; i < list.length; i += cols) {
+      const row: Array<{ img: ImageAsset; idx: number } | null> = list
+        .slice(i, i + cols)
+        .map((img, offset) => ({ img, idx: i + offset }));
+      while (row.length < cols) row.push(null);
+      rows.push(row);
+    }
+    return rows;
+  };
+
   void loadDetail();
 
   return (
@@ -245,25 +268,57 @@ export function DetailPage(props: DetailPageProps) {
             <Text class="text-sm font-medium text-muted-foreground">
               {t("detail.imagesHeading", { count: images().length })}
             </Text>
-            <View class="flex-row flex-wrap gap-3">
-              {images().map((img, idx) => (
-                <Surface variant="card" class="w-44 p-2 gap-2">
-                  <CachedImage
-                    url={img.thumbUrl ?? img.url}
-                    referer={img.referer ?? detailItem().coverReferer}
-                    class="w-full h-36 rounded-md"
-                    objectFit="cover"
-                  />
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onPress={() => props.onOpenIllustrationViewer(detailItem(), images(), idx)}
-                  >
-                    {`#${idx + 1}`}
-                  </Button>
-                </Surface>
-              ))}
-            </View>
+            <List
+              viewport="parent"
+              class="w-full"
+              each={imageRows()}
+              estimatedItemSize={216}
+              keyExtractor={(row, rowIdx) =>
+                row.map((entry) => (entry ? `${entry.idx}:${entry.img.thumbUrl ?? entry.img.url}` : "_")).join("|") ||
+                `img-row-${rowIdx}`
+              }
+              onPrefetch={({ first, last }) => {
+                const prefetchItems = imageRows()
+                  .slice(first, last + 1)
+                  .flat()
+                  .filter((entry): entry is { img: ImageAsset; idx: number } => entry !== null)
+                  .map(({ img }) => ({
+                    url: rewritePixivImageUrl(img.thumbUrl ?? img.url),
+                    referer: img.referer ?? detailItem().coverReferer,
+                  }));
+                if (prefetchItems.length > 0) {
+                  void ImageCache.prefetch(prefetchItems).catch(() => undefined);
+                }
+              }}
+            >
+              {(row) => (
+                <View class="w-full flex-row gap-3 pb-3">
+                  {row().map((entry) =>
+                    entry ? (
+                      <Surface variant="card" class="flex-1 min-w-0 p-2 gap-2">
+                        <CachedImage
+                          url={entry.img.thumbUrl ?? entry.img.url}
+                          referer={entry.img.referer ?? detailItem().coverReferer}
+                          class="w-full h-36 rounded-md"
+                          objectFit="cover"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onPress={() =>
+                            props.onOpenIllustrationViewer(detailItem(), images(), entry.idx)
+                          }
+                        >
+                          {`#${entry.idx + 1}`}
+                        </Button>
+                      </Surface>
+                    ) : (
+                      <View class="flex-1 min-w-0" />
+                    ),
+                  )}
+                </View>
+              )}
+            </List>
           </View>
         ) : chapters().length === 0 ? (
           <Empty

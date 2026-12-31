@@ -9,6 +9,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use nsh_core::prelude::JsObject;
 use reqwest::Method;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use url::Url;
 
 use crate::ech::{
@@ -25,6 +26,12 @@ const ECH_CONFIG_TTL: Duration = Duration::from_secs(60 * 60);
 const ECH_REFRESH_RETRY: Duration = Duration::from_secs(5 * 60);
 /// Cache per-host TLS fallback decisions for 10 minutes.
 const TLS_FALLBACK_TTL: Duration = Duration::from_secs(10 * 60);
+/// Default maximum concurrent in-flight HTTP requests allowed to the same site (host).
+const DEFAULT_CONCURRENT_REQUESTS_PER_SITE: usize = 4;
+/// Minimum allowed per-site concurrency limit.
+const MIN_CONCURRENT_REQUESTS_PER_SITE: usize = 1;
+/// Maximum allowed per-site concurrency limit.
+const MAX_CONCURRENT_REQUESTS_PER_SITE: usize = 16;
 /// Default full browser User-Agent attached when a caller does not specify one.
 const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -152,14 +159,89 @@ impl Default for ClientState {
     }
 }
 
+struct SiteLimitersState {
+    limit: usize,
+    semaphores: HashMap<String, Arc<Semaphore>>,
+}
+
 /// Process-wide HTTP & ECH runtime manager.
-#[derive(Default)]
 pub(crate) struct HttpClient {
     state: Mutex<ClientState>,
     refresh: tokio::sync::Mutex<()>,
+    site_limiters: Mutex<SiteLimitersState>,
+}
+
+impl Default for HttpClient {
+    fn default() -> Self {
+        Self::with_max_concurrent_per_site(DEFAULT_CONCURRENT_REQUESTS_PER_SITE)
+    }
 }
 
 impl HttpClient {
+    pub(crate) fn with_max_concurrent_per_site(limit: usize) -> Self {
+        let clamped = limit.clamp(
+            MIN_CONCURRENT_REQUESTS_PER_SITE,
+            MAX_CONCURRENT_REQUESTS_PER_SITE,
+        );
+        Self {
+            state: Mutex::new(ClientState::default()),
+            refresh: tokio::sync::Mutex::new(()),
+            site_limiters: Mutex::new(SiteLimitersState {
+                limit: clamped,
+                semaphores: HashMap::new(),
+            }),
+        }
+    }
+
+    pub(crate) fn max_concurrent_per_site(&self) -> Result<u32> {
+        let limiters = self
+            .site_limiters
+            .lock()
+            .map_err(|_| NativeError::Unexpected("site limiter lock poisoned".into()))?;
+        Ok(limiters.limit as u32)
+    }
+
+    pub(crate) fn set_max_concurrent_per_site(&self, limit: u32) -> Result<u32> {
+        let parsed = limit as usize;
+        if !(MIN_CONCURRENT_REQUESTS_PER_SITE..=MAX_CONCURRENT_REQUESTS_PER_SITE).contains(&parsed) {
+            return Err(NativeError::InvalidInput {
+                field: "limit",
+                reason: format!(
+                    "must be between {MIN_CONCURRENT_REQUESTS_PER_SITE} and {MAX_CONCURRENT_REQUESTS_PER_SITE}"
+                ),
+            });
+        }
+        let mut limiters = self
+            .site_limiters
+            .lock()
+            .map_err(|_| NativeError::Unexpected("site limiter lock poisoned".into()))?;
+        if limiters.limit != parsed {
+            limiters.limit = parsed;
+            // In-flight requests retain their existing OwnedSemaphorePermit; new requests use fresh limiters.
+            limiters.semaphores.clear();
+        }
+        Ok(limiters.limit as u32)
+    }
+
+    async fn acquire_site_permit(&self, url: &Url) -> Result<OwnedSemaphorePermit> {
+        let key = site_concurrency_key(url)?;
+        let semaphore = {
+            let mut limiters = self
+                .site_limiters
+                .lock()
+                .map_err(|_| NativeError::Unexpected("site limiter lock poisoned".into()))?;
+            let limit = limiters.limit;
+            limiters
+                .semaphores
+                .entry(key)
+                .or_insert_with(|| Arc::new(Semaphore::new(limit)))
+                .clone()
+        };
+        semaphore
+            .acquire_owned()
+            .await
+            .map_err(|_| NativeError::Unexpected("site concurrency semaphore closed".into()))
+    }
     /// Stage 1: install crypto provider and open a fresh startup generation.
     pub(crate) fn ech_init(&self) -> Result<()> {
         tls::ensure_default_crypto_provider();
@@ -335,6 +417,7 @@ impl HttpClient {
 
         let method = parse_method(req.method.as_deref())?;
         let timeout = req.timeout_ms.map(|ms| Duration::from_millis(ms as u64));
+        let _site_permit = self.acquire_site_permit(&url).await?;
 
         let response = self
             .send(&url, |client| {
@@ -420,6 +503,7 @@ impl HttpClient {
         }
 
         let timeout = timeout_ms.map(|ms| Duration::from_millis(ms as u64));
+        let _site_permit = self.acquire_site_permit(&url).await?;
 
         let response = self
             .send(&url, |client| {
@@ -852,6 +936,20 @@ async fn try_remaining_default_bootstraps(
     Err(last_error)
 }
 
+fn site_concurrency_key(url: &Url) -> Result<String> {
+    let host = url
+        .host_str()
+        .ok_or_else(|| NativeError::InvalidInput {
+            field: "url",
+            reason: "URL must include a host".into(),
+        })?
+        .to_ascii_lowercase();
+    match url.port() {
+        Some(port) => Ok(format!("{host}:{port}")),
+        None => Ok(host),
+    }
+}
+
 fn parse_method(raw: Option<&str>) -> Result<Method> {
     match raw.map(str::trim).filter(|value| !value.is_empty()) {
         None => Ok(Method::GET),
@@ -944,6 +1042,103 @@ mod tests {
         assert_eq!(parse_method(Some("post")).unwrap(), Method::POST);
         assert_eq!(parse_method(Some("HEAD")).unwrap(), Method::HEAD);
         assert!(parse_method(Some("DELETE")).is_err());
+    }
+
+    #[test]
+    fn normalizes_site_concurrency_keys() {
+        let https_default = Url::parse("https://Example.COM:443/a").unwrap();
+        let https_plain = Url::parse("https://example.com/b").unwrap();
+        let custom_port = Url::parse("http://127.0.0.1:8080/a").unwrap();
+        assert_eq!(
+            site_concurrency_key(&https_default).unwrap(),
+            "example.com"
+        );
+        assert_eq!(site_concurrency_key(&https_plain).unwrap(), "example.com");
+        assert_eq!(
+            site_concurrency_key(&custom_port).unwrap(),
+            "127.0.0.1:8080"
+        );
+    }
+
+    #[tokio::test]
+    async fn limits_concurrent_requests_per_site() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        use tokio::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let in_flight = Arc::new(AtomicUsize::new(0));
+        let max_in_flight = Arc::new(AtomicUsize::new(0));
+
+        let server_in_flight = in_flight.clone();
+        let server_max = max_in_flight.clone();
+        let server = tokio::spawn(async move {
+            for _ in 0..6 {
+                let Ok((mut socket, _)) = listener.accept().await else {
+                    break;
+                };
+                let cur = server_in_flight.fetch_add(1, Ordering::SeqCst) + 1;
+                server_max.fetch_max(cur, Ordering::SeqCst);
+                let in_flight_ref = server_in_flight.clone();
+                tokio::spawn(async move {
+                    let mut buf = [0u8; 1024];
+                    let _ = socket.read(&mut buf).await;
+                    tokio::time::sleep(Duration::from_millis(60)).await;
+                    let _ = socket
+                        .write_all(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok",
+                        )
+                        .await;
+                    in_flight_ref.fetch_sub(1, Ordering::SeqCst);
+                });
+            }
+        });
+
+        let http = Arc::new(HttpClient::with_max_concurrent_per_site(2));
+        http.ech_use_direct().unwrap();
+
+        let mut handles = Vec::new();
+        for i in 0..6 {
+            let client = http.clone();
+            let url = format!("http://{addr}/item/{i}");
+            handles.push(tokio::spawn(async move {
+                client
+                    .fetch(HttpFetchRequest {
+                        url,
+                        method: None,
+                        headers: None,
+                        body: None,
+                        timeout_ms: Some(5000),
+                    })
+                    .await
+                    .unwrap()
+            }));
+        }
+
+        for handle in handles {
+            let resp = handle.await.unwrap();
+            assert_eq!(resp.status, 200);
+            assert_eq!(resp.body_text, "ok");
+        }
+        server.await.unwrap();
+
+        assert!(max_in_flight.load(Ordering::SeqCst) <= 2);
+        assert!(max_in_flight.load(Ordering::SeqCst) >= 1);
+    }
+
+    #[test]
+    fn updates_and_validates_site_concurrency_limit() {
+        let http = HttpClient::default();
+        assert_eq!(
+            http.max_concurrent_per_site().unwrap(),
+            DEFAULT_CONCURRENT_REQUESTS_PER_SITE as u32
+        );
+        assert_eq!(http.set_max_concurrent_per_site(8).unwrap(), 8);
+        assert_eq!(http.max_concurrent_per_site().unwrap(), 8);
+        assert!(http.set_max_concurrent_per_site(0).is_err());
+        assert!(http.set_max_concurrent_per_site(17).is_err());
+        assert_eq!(http.max_concurrent_per_site().unwrap(), 8);
     }
 
     #[tokio::test]

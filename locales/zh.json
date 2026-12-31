@@ -169,7 +169,9 @@
     },
     "network": {
       "reconnectEch": "重新连接加密网络",
-      "useDirect": "切换为直连模式"
+      "useDirect": "切换为直连模式",
+      "siteConcurrency": "同站点请求并发上限",
+      "siteConcurrencyError": "未能保存并发上限，请重试。"
     },
     "storage": {
       "imageCacheTitle": "本地缓存",

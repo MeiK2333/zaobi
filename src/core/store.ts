@@ -1,7 +1,9 @@
 import { batch, signal } from "nsh";
 import {
+  clearResolvedImageCache,
   Db,
   Downloads,
+  Http,
   ImageCache,
   type BackupImportResult,
   type DownloadAssetInput,
@@ -23,6 +25,11 @@ import {
 
 const READER_SETTINGS_KEY = "reader_settings";
 const IMAGE_CACHE_LIMIT_KEY = "image_cache_limit_bytes";
+const SITE_CONCURRENCY_LIMIT_KEY = "http_max_concurrent_per_site";
+
+/** Selectable per-site concurrent request limits (1..=12). */
+export const SITE_CONCURRENCY_LEVELS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+export const DEFAULT_SITE_CONCURRENCY = 4;
 
 /** Practical unlimited sentinel accepted by the native cache (Number.MAX_SAFE_INTEGER). */
 export const UNLIMITED_IMAGE_CACHE_LIMIT = Number.MAX_SAFE_INTEGER;
@@ -45,6 +52,7 @@ const _history = signal<ReadHistoryEntry[]>([]);
 const _downloads = signal<DownloadTask[]>([]);
 const _readerSettings = signal<ReaderSettings>({ ...DEFAULT_READER_SETTINGS });
 const _imageCacheLimit = signal<number>(DEFAULT_IMAGE_CACHE_LIMIT);
+const _siteConcurrencyLimit = signal<number>(DEFAULT_SITE_CONCURRENCY);
 const _loaded = signal(false);
 
 export function libraryEntries(): LibraryEntry[] {
@@ -65,6 +73,10 @@ export function readerSettings(): ReaderSettings {
 
 export function imageCacheLimitBytes(): number {
   return _imageCacheLimit();
+}
+
+export function siteConcurrencyLimit(): number {
+  return _siteConcurrencyLimit();
 }
 
 export function isStoreLoaded(): boolean {
@@ -134,13 +146,15 @@ function mapDownloadRow(row: DownloadTaskRow): DownloadTask {
 }
 
 export async function refreshStore(): Promise<void> {
-  const [libRows, histRows, dlRows, rawSettings, rawCacheLimit] = await Promise.all([
-    Db.listLibrary(undefined),
-    Db.listHistory(undefined, 200),
-    Downloads.list(),
-    Db.getSetting(READER_SETTINGS_KEY),
-    Db.getSetting(IMAGE_CACHE_LIMIT_KEY),
-  ]);
+  const [libRows, histRows, dlRows, rawSettings, rawCacheLimit, rawSiteConcurrency] =
+    await Promise.all([
+      Db.listLibrary(undefined),
+      Db.listHistory(undefined, 200),
+      Downloads.list(),
+      Db.getSetting(READER_SETTINGS_KEY),
+      Db.getSetting(IMAGE_CACHE_LIMIT_KEY),
+      Db.getSetting(SITE_CONCURRENCY_LIMIT_KEY),
+    ]);
 
   const cacheLimit =
     !rawCacheLimit
@@ -149,6 +163,12 @@ export async function refreshStore(): Promise<void> {
         ? UNLIMITED_IMAGE_CACHE_LIMIT
         : IMAGE_CACHE_LIMIT_LEVELS.find((value) => value === Number(rawCacheLimit))
           ?? DEFAULT_IMAGE_CACHE_LIMIT;
+
+  const siteConcurrency =
+    !rawSiteConcurrency
+      ? DEFAULT_SITE_CONCURRENCY
+      : SITE_CONCURRENCY_LEVELS.find((value) => value === Number(rawSiteConcurrency))
+        ?? DEFAULT_SITE_CONCURRENCY;
 
   let parsedSettings: ReaderSettings = { ...DEFAULT_READER_SETTINGS };
   if (rawSettings) {
@@ -165,9 +185,20 @@ export async function refreshStore(): Promise<void> {
     _downloads.set(dlRows.map(mapDownloadRow));
     _readerSettings.set(parsedSettings);
     _imageCacheLimit.set(cacheLimit);
+    _siteConcurrencyLimit.set(siteConcurrency);
     _loaded.set(true);
   });
   void ImageCache.setLimit({ maxBytes: cacheLimit }).catch(() => undefined);
+  void Http.setMaxConcurrentPerSite(siteConcurrency).catch(() => undefined);
+}
+
+export async function setSiteConcurrencyLimit(limit: number): Promise<void> {
+  if (!SITE_CONCURRENCY_LEVELS.some((value) => value === limit)) {
+    throw new Error("Unsupported site concurrency limit");
+  }
+  await Db.setSetting(SITE_CONCURRENCY_LIMIT_KEY, String(limit));
+  await Http.setMaxConcurrentPerSite(limit);
+  _siteConcurrencyLimit.set(limit);
 }
 
 export async function setImageCacheLimit(bytes: number): Promise<void> {
@@ -177,6 +208,9 @@ export async function setImageCacheLimit(bytes: number): Promise<void> {
   const stored = bytes === UNLIMITED_IMAGE_CACHE_LIMIT ? "unlimited" : String(bytes);
   await Db.setSetting(IMAGE_CACHE_LIMIT_KEY, stored);
   await ImageCache.setLimit({ maxBytes: bytes });
+  if (bytes === 0) {
+    clearResolvedImageCache();
+  }
   _imageCacheLimit.set(bytes);
 }
 
