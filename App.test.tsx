@@ -1,4 +1,4 @@
-import { expect, open, test } from "nsh/test";
+import { expect, type LayoutTreeNode, open, test } from "nsh/test";
 import { Db, Downloads, Ech, Http, ImageCache } from "zaobi-native";
 import { formatBytes } from "./src/core/format";
 import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustration/pixiv";
@@ -8,6 +8,19 @@ import { createManhuaguiSource } from "./src/sources/manga/manhuagui";
 import { createBanshanrenSource } from "./src/sources/novel/banshanren";
 import { createPixivNovelSource } from "./src/sources/novel/pixivNovel";
 import type { HttpTransport } from "./src/sources/types";
+
+function findLayoutNode(nodes: LayoutTreeNode[], testID: string): LayoutTreeNode | null {
+  for (const node of nodes) {
+    if (node.testID === testID) return node;
+    const nested = findLayoutNode(node.children, testID);
+    if (nested) return nested;
+  }
+  return null;
+}
+
+function layoutNodeContainsImage(node: LayoutTreeNode): boolean {
+  return node.type === "image" || node.children.some(layoutNodeContainsImage);
+}
 
 const ZH_STAGES = [
   "正在初始化…",
@@ -680,6 +693,33 @@ test("Wide Home aligns platform entries and supports keyboard navigation", async
   expect(app.texts()).toContain("全部平台");
   await app.keyboard.press("mod+1");
   expect(app.texts()).toContain("Pixiv");
+});
+
+test("Home keeps a short last row in the same columns", async () => {
+  const app = await open("./test/discover_persist.fixture.tsx", {
+    platform: "macos", width: 1200, height: 800, locale: "zh-CN",
+  });
+  const first = app.layout("id:site-mangacopy")!;
+  const last = app.layout("id:site-mock-slow")!;
+  expect(last.x).toBe(first.x);
+  expect(last.y).toBeGreaterThan(first.y);
+  expect(Math.abs(last.width - first.width)).toBeLessThanOrEqual(1);
+});
+
+test("Home shows each platform's own icon in desktop and mobile lists", async () => {
+  for (const viewport of [
+    { platform: "macos", width: 1200, height: 800 },
+    { platform: "ios", width: 390, height: 844 },
+  ] as const) {
+    const app = await open("./test/discover_persist.fixture.tsx", { ...viewport, locale: "zh-CN" });
+    const tree = app.layoutTree();
+    for (const site of ["mangacopy", "manhuagui", "jm", "pixiv", "banshanren"]) {
+      const entry = findLayoutNode(tree, `site-${site}`);
+      expect(entry).not.toBeNull();
+      expect(layoutNodeContainsImage(entry!)).toBe(true);
+    }
+    expect(layoutNodeContainsImage(findLayoutNode(tree, "site-mock-novel")!)).toBe(false);
+  }
 });
 
 test("Pixiv shares site settings and restores the last section from Home", async () => {

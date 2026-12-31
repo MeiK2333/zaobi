@@ -4,6 +4,8 @@ import {
   cleanup,
   createAnimatedValue,
   effect,
+  Image,
+  type ImageAsset,
   type JSX,
   platform,
   reduceMotion,
@@ -123,6 +125,8 @@ export interface ListItemProps {
   title: string;
   subtitle?: string;
   leadingIcon?: IconName;
+  /** Brand image shown in place of `leadingIcon`; decorative, since the item's title names it. */
+  leadingImage?: ImageAsset;
   trailingText?: string;
   trailing?: JSX.Element;
   selected?: boolean;
@@ -139,7 +143,17 @@ export function ListItem(props: ListItemProps) {
     : platform.desktop ? "min-h-9 px-3 py-2" : "min-h-12 px-4 py-3";
   const content = (
     <View class="flex-1 flex-row items-center gap-3">
-      {props.leadingIcon ? (
+      {props.leadingImage ? (
+        <View class={entry ? "size-11 rounded-xl bg-accent overflow-hidden" : "size-5 rounded-md overflow-hidden"}>
+          <Image
+            src={props.leadingImage}
+            fadeDuration={0}
+            class="w-full h-full"
+            style={{ objectFit: "contain" }}
+            accessibilityElementsHidden
+          />
+        </View>
+      ) : props.leadingIcon ? (
         <View class={entry ? "size-11 rounded-xl bg-accent items-center justify-center" : "size-5 items-center justify-center"}>
           <Icon name={props.leadingIcon} size={entry ? "lg" : "sm"} tone={entry || props.selected ? "primary" : "muted"} />
         </View>
