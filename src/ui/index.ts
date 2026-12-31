@@ -12,6 +12,7 @@ export {
   Badge,
   Empty,
   ListItem,
+  PageHeading,
   Separator,
   Skeleton,
   Spinner,

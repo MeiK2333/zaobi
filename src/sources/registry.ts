@@ -4,6 +4,7 @@ import { createPixivSource } from "./illustration/pixiv";
 import { createJmSource } from "./manga/jm";
 import { createMangaCopySource } from "./manga/mangacopy";
 import { createManhuaguiSource } from "./manga/manhuagui";
+import { createBanshanrenSource } from "./novel/banshanren";
 import { createPixivNovelSource } from "./novel/pixivNovel";
 import type { SourceAdapter } from "./types";
 
@@ -13,6 +14,7 @@ const BUILTIN_SOURCES: SourceAdapter[] = [
   createJmSource(),
   createPixivSource(),
   createPixivNovelSource(),
+  createBanshanrenSource(),
 ];
 
 const _version = signal(0);

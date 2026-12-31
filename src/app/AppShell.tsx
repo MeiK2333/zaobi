@@ -8,7 +8,10 @@ import type { AppTab, Chapter, ImageAsset, MediaItem, NamedRef } from "../core/t
 import { NetworkStatusBadge } from "../components/NetworkStatusBadge";
 import { AuthorTagPage } from "../pages/AuthorTagPage";
 import { DetailPage } from "../pages/DetailPage";
-import { DiscoverPage } from "../pages/DiscoverPage";
+import { HomePage } from "../pages/HomePage";
+import { SitePage } from "../pages/SitePage";
+import { PixivSettingsPage } from "../pages/PixivSettingsPage";
+import type { Site } from "../sites/registry";
 import { HistoryPage } from "../pages/HistoryPage";
 import { LibraryPage } from "../pages/LibraryPage";
 import { SettingsPage } from "../pages/SettingsPage";
@@ -26,6 +29,8 @@ export interface AppShellProps {
 
 type ShellRoute =
   | { kind: "root" }
+  | { kind: "site"; site: Site }
+  | { kind: "pixivSettings" }
   | { kind: "gallery" }
   | { kind: "spike" }
   | { kind: "detail"; item: MediaItem }
@@ -50,6 +55,7 @@ const NAV_ITEMS: readonly NavItemConfig[] = [
 
 export function AppShell(props: AppShellProps) {
   const activeTab = signal<AppTab>("discover");
+  const lastSections = new Map<string, string>();
   const nav = createNavStack<ShellRoute>([{ kind: "root" }]);
 
   const currentRoute = (): ShellRoute => {
@@ -124,7 +130,7 @@ export function AppShell(props: AppShellProps) {
   const renderRootTab = () => {
     switch (activeTab()) {
       case "discover":
-        return <DiscoverPage onSelectMedia={openDetail} />;
+        return <HomePage onOpen={(site) => pushRoute({ kind: "site", site })} />;
       case "library":
         return <LibraryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
       case "history":
@@ -144,6 +150,20 @@ export function AppShell(props: AppShellProps) {
 
   const renderRoute = (route: ShellRoute) => {
     switch (route.kind) {
+      case "site":
+        return (
+          <SitePage
+            site={route.site}
+            active={currentRoute() === route}
+            initialSection={lastSections.get(route.site.id)}
+            onSectionChange={(id) => lastSections.set(route.site.id, id)}
+            onBack={popRoute}
+            onSettings={() => pushRoute({ kind: "pixivSettings" })}
+            onSelectMedia={openDetail}
+          />
+        );
+      case "pixivSettings":
+        return <PixivSettingsPage onBack={popRoute} />;
       case "gallery":
         return <Gallery onClose={popRoute} />;
       case "spike":
@@ -219,13 +239,15 @@ export function AppShell(props: AppShellProps) {
           <View class="flex-1 w-full">
             <View class="flex-1 w-full">{renderRootTab()}</View>
             {!isWideLayout() ? (
-              <View testID="mobile-tab-bar" class="border-t border-border bg-card px-2 py-1.5 items-center">
-                <Tabs accessibilityLabel={t("nav.navigation")} class="w-full justify-around">
+              <View testID="mobile-tab-bar" class="border-t border-border bg-card items-center">
+                <Tabs accessibilityLabel={t("nav.navigation")} class="w-full">
                   {NAV_ITEMS.map((item) => (
                     <Tab
                       testID={`nav-${item.id}`}
                       selected={activeTab() === item.id}
                       label={t(item.labelKey)}
+                      icon={item.icon}
+                      class="flex-1"
                       onPress={() => selectTab(item.id)}
                     />
                   ))}

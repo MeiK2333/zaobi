@@ -1,39 +1,52 @@
-import { Scroll, Text, View, windowSize } from "nsh";
+import { effect, Scroll, Text, View, windowSize } from "nsh";
 import { MediaGrid } from "../components/MediaCard";
-import {
-  activeDiscoverSource,
-  availableDiscoverSources,
-  discoverError,
-  discoverHasFetched,
-  discoverHasNext,
-  discoverItems,
-  discoverKind,
-  discoverLoading,
-  discoverNextCursor,
-  discoverQuery,
-  discoverScrollY,
-  discoverTab,
-  fetchDiscoverList,
-  selectDiscoverSource,
-  setDiscoverKind,
-  setDiscoverQuery,
-  setDiscoverScrollY,
-  setDiscoverTab,
-} from "../core/discoverStore";
+import { discoverStore } from "../core/discoverStore";
 import { t, type TranslationKey } from "../core/i18n";
-import type { MediaItem, MediaKindFilter } from "../core/types";
+import type { MediaItem } from "../core/types";
+import { getSource } from "../sources/registry";
+import type { BrowseTab, SearchOrder } from "../sources/types";
 import { Button, Empty, Input, Spinner, Toggle, ToggleGroup } from "../ui";
 
 export interface DiscoverPageProps {
+  /** The owning platform mounts a fresh page keyed by this section's source ID. */
+  sourceId: string;
+  /** NavStack keeps covered pages mounted. Only the visible page should start a search. */
+  active?: boolean;
   onSelectMedia?: (item: MediaItem) => void;
 }
 
-export function DiscoverPage(props: DiscoverPageProps = {}) {
+const BROWSE_LABELS: Record<BrowseTab, TranslationKey> = {
+  popular: "discover.tabPopular",
+  latest: "discover.tabLatest",
+  daily: "discover.tabDaily",
+  rookie: "discover.tabRookie",
+  weekly: "discover.tabWeekly",
+  recommended: "discover.tabRecommended",
+  updated: "discover.tabUpdated",
+};
+
+const ORDER_LABELS: Record<SearchOrder, TranslationKey> = {
+  latest: "discover.tabLatest",
+  oldest: "discover.oldest",
+  popular: "discover.tabPopular",
+  relevance: "discover.relevance",
+  views: "discover.views",
+  favorites: "discover.favorites",
+  updated: "discover.tabUpdated",
+  length: "discover.length",
+};
+
+export function DiscoverPage(props: DiscoverPageProps) {
+  const browse = discoverStore(props.sourceId);
+  effect(() => {
+    if (props.active !== false) void browse.activate();
+  });
+
   return (
     <Scroll
       class="flex-1 w-full bg-background"
-      contentOffset={{ y: discoverScrollY() }}
-      onScrollEnd={({ offset }) => setDiscoverScrollY(offset.y)}
+      contentOffset={{ y: browse.scrollY() }}
+      onScrollEnd={({ offset }) => browse.setScrollY(offset.y)}
     >
       <View
         class={
@@ -42,146 +55,105 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
             : "w-full max-w-5xl self-center px-5 py-5 gap-4"
         }
       >
-        <View class="flex-row flex-wrap items-center gap-3">
-          <MediaKindFilterBar
-            value={discoverKind()}
-            onChange={(next) => setDiscoverKind(next)}
-            testIDPrefix="discover-filter"
-          />
-        </View>
-
         <View class="flex-row flex-wrap items-center gap-2">
           <View class="flex-1 min-w-52">
             <Input
               testID="discover-search"
-              value={discoverQuery()}
+              value={browse.draft()}
+              accessibilityLabel={t("discover.searchPlaceholder")}
               placeholder={t("discover.searchPlaceholder")}
-              onChange={({ value }) => setDiscoverQuery(value)}
-              onSubmit={() => void fetchDiscoverList()}
+              onChange={({ value }) => browse.setDraft(value)}
+              onSubmit={() => void browse.submit()}
             />
           </View>
           <Button
             testID="discover-search-btn"
             variant="primary"
             leadingIcon="search"
-            loading={discoverLoading()}
-            onPress={() => void fetchDiscoverList()}
+            onPress={() => void browse.submit()}
           >
             {t("common.search")}
           </Button>
         </View>
 
-        {availableDiscoverSources().length > 0 ? (
-          <View class="flex-row flex-wrap items-center justify-between gap-2">
-            <ToggleGroup accessibilityLabel={t("discover.title")}>
-              {availableDiscoverSources().map((source) => (
+        <View class="flex-row flex-wrap items-center gap-2">
+          {browse.searching() ? (
+            <View class="flex-row flex-wrap items-center gap-3">
+              <Button testID="discover-end-search" variant="ghost" onPress={() => void browse.endSearch()}>
+                {t("discover.endSearch")}
+              </Button>
+              {browse.searchOrders().length > 0 ? (
+                <ToggleGroup accessibilityLabel={t("discover.sort")}>
+                  {browse.searchOrders().map((order) => (
+                    <Toggle
+                      testID={`discover-order-${order}`}
+                      label={t(ORDER_LABELS[order])}
+                      pressed={browse.order() === order}
+                      onChange={() => void browse.selectOrder(order)}
+                    />
+                  ))}
+                </ToggleGroup>
+              ) : null}
+            </View>
+          ) : browse.browseTabs().length > 1 ? (
+            <ToggleGroup accessibilityLabel={t("site.browse")}>
+              {browse.browseTabs().map((tab) => (
                 <Toggle
-                  testID={`discover-source-${source.id}`}
-                  label={source.name}
-                  pressed={activeDiscoverSource()?.id === source.id}
-                  onChange={() => selectDiscoverSource(source.id)}
+                  testID={`discover-tab-${tab}`}
+                  label={t(BROWSE_LABELS[tab])}
+                  pressed={browse.browseTab() === tab}
+                  onChange={() => void browse.selectTab(tab)}
                 />
               ))}
             </ToggleGroup>
+          ) : null}
+        </View>
 
-            <ToggleGroup accessibilityLabel={t("discover.tabPopular")}>
-              <Toggle
-                testID="discover-tab-popular"
-                label={t("discover.tabPopular")}
-                pressed={discoverTab() === "popular"}
-                onChange={() => setDiscoverTab("popular")}
-              />
-              <Toggle
-                testID="discover-tab-latest"
-                label={t("discover.tabLatest")}
-                pressed={discoverTab() === "latest"}
-                onChange={() => setDiscoverTab("latest")}
-              />
-            </ToggleGroup>
-          </View>
+        {browse.items().length > 0 ? (
+          <MediaGrid items={browse.items()} onSelect={(item) => props.onSelectMedia?.(item)} />
         ) : null}
 
-        {availableDiscoverSources().length === 0 ? (
+        {!getSource(props.sourceId) ? (
           <Empty
             icon="compass"
             title={t("discover.emptyTitle")}
             description={t("discover.emptyDescription")}
           />
-        ) : discoverLoading() && discoverItems().length === 0 ? (
-          <View class="items-center justify-center py-10 gap-2">
-            <Spinner />
-            <Text class="text-sm text-muted-foreground">{t("ui.spinner.loading")}</Text>
-          </View>
-        ) : discoverError() && discoverItems().length === 0 ? (
+        ) : browse.error() !== null ? (
           <Empty
             icon="alert-circle"
             title={t("reader.loadFailed")}
-            description={discoverError()!}
+            description={browse.error()!}
             action={
-              <Button variant="outline" onPress={() => void fetchDiscoverList()}>
+              <Button variant="outline" onPress={() => void browse.retry()}>
                 {t("startup.action.retry")}
               </Button>
             }
           />
-        ) : discoverItems().length === 0 ? (
+        ) : browse.loading() ? (
+          <View class="items-center justify-center gap-2">
+            <Spinner />
+            <Text>{t("ui.spinner.loading")}</Text>
+          </View>
+        ) : browse.hasNext() ? (
+          <View class="items-center">
+            <Button testID="discover-load-more" variant="outline" onPress={() => void browse.loadMore()}>
+              {t("discover.loadMore")}
+            </Button>
+          </View>
+        ) : browse.items().length === 0 ? (
           <Empty
             icon="compass"
-            title={discoverHasFetched() ? t("discover.noResults") : activeDiscoverSource()!.name}
+            title={t("discover.noResults")}
             description={t("discover.searchPlaceholder")}
             action={
-              <Button testID="discover-load-btn" variant="outline" onPress={() => void fetchDiscoverList()}>
+              <Button variant="outline" onPress={() => void browse.submit()}>
                 {t("common.refresh")}
               </Button>
             }
           />
-        ) : (
-          <View class="gap-4">
-            <MediaGrid
-              items={discoverItems()}
-              onSelect={(selected) => props.onSelectMedia?.(selected)}
-            />
-
-            {discoverHasNext() ? (
-              <View class="items-center">
-                <Button
-                  testID="discover-load-more"
-                  variant="outline"
-                  loading={discoverLoading()}
-                  onPress={() => void fetchDiscoverList(discoverNextCursor())}
-                >
-                  {t("discover.loadMore")}
-                </Button>
-              </View>
-            ) : null}
-          </View>
-        )}
+        ) : null}
       </View>
     </Scroll>
-  );
-}
-
-export function MediaKindFilterBar(props: {
-  value: MediaKindFilter;
-  onChange: (next: MediaKindFilter) => void;
-  testIDPrefix: string;
-}) {
-  const options: ReadonlyArray<{ id: MediaKindFilter; labelKey: TranslationKey }> = [
-    { id: "all", labelKey: "media.all" },
-    { id: "manga", labelKey: "media.manga" },
-    { id: "illustration", labelKey: "media.illustration" },
-    { id: "novel", labelKey: "media.novel" },
-  ];
-
-  return (
-    <ToggleGroup accessibilityLabel={t("media.filterLabel")}>
-      {options.map((opt) => (
-        <Toggle
-          testID={`${props.testIDPrefix}-${opt.id}`}
-          label={t(opt.labelKey)}
-          pressed={props.value === opt.id}
-          onChange={() => props.onChange(opt.id)}
-        />
-      ))}
-    </ToggleGroup>
   );
 }

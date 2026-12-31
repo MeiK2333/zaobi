@@ -1,0 +1,134 @@
+import { expect, open, test } from "nsh/test";
+import { discoverStore, invalidatePixivSearch, resetDiscoverStore } from "./src/core/discoverStore";
+import type { MediaItem } from "./src/core/types";
+import { registerSource } from "./src/sources/registry";
+import type { SourceAdapter } from "./src/sources/types";
+
+function page(title: string, nextCursor?: string) {
+  const item: MediaItem = {
+    id: `test:${title}`, sourceId: "test", externalId: title, kind: "novel", title,
+    coverUrl: "asset:/icon.png", authors: [], tags: [], updatedAt: 0,
+  };
+  return { items: [item], hasNext: nextCursor !== undefined, nextCursor };
+}
+
+function mockSource(
+  id: string,
+  search: SourceAdapter["search"],
+  capabilities: Pick<SourceAdapter, "browseTabs" | "searchOrders"> = {},
+) {
+  registerSource({
+    id, name: id, kinds: ["novel"], search, ...capabilities,
+    async discover(_kind, tab) { return page(`${id}:${tab}`); },
+    async getDetail() { throw new Error("unexpected detail"); },
+  });
+  return discoverStore(id);
+}
+
+test("Search keeps its query while sorting and paginating; browse tabs stay separate", async () => {
+  resetDiscoverStore();
+  let fail = true;
+  const first = mockSource(
+    "first",
+    async (_kind, query, cursor, order) => {
+      const title = `${query}:${order ?? "fixed"}`;
+      if (!cursor) return page(title, "next");
+      if (fail) {
+        fail = false;
+        throw new Error("retry page");
+      }
+      return page(`${title}:${cursor}`);
+    },
+    { browseTabs: ["popular", "updated"], searchOrders: ["latest", "oldest"] },
+  );
+  await first.activate();
+  expect(first.items()[0].title).toBe("first:popular");
+  first.setDraft("original");
+  await first.submit();
+  first.setScrollY(99);
+  first.setDraft("not submitted");
+  const second = mockSource("second", async () => page("unused"));
+  await second.activate();
+  await first.activate();
+  expect(first.scrollY()).toBe(99);
+  expect(first.items()[0].title).toBe("original:latest");
+  await first.loadMore();
+  expect(first.error()).toBe("retry page");
+  expect(first.items()[0].title).toBe("original:latest");
+  await first.retry();
+  expect(first.items().map((item) => item.title)).toEqual(["original:latest", "original:latest:next"]);
+  expect(first.scrollY()).toBe(99);
+  expect(second.items()[0].title).toBe("second:popular");
+  await first.selectOrder("oldest");
+  expect(first.searching()).toBe(true);
+  expect(first.draft()).toBe("not submitted");
+  expect(first.order()).toBe("oldest");
+  expect(first.scrollY()).toBe(0);
+  expect(first.items()[0].title).toBe("original:oldest");
+  await first.loadMore();
+  expect(first.items().map((item) => item.title)).toEqual(["original:oldest", "original:oldest:next"]);
+  await first.selectTab("updated");
+  expect(first.searching()).toBe(true);
+  await first.endSearch();
+  expect(first.searching()).toBe(false);
+  expect(first.draft()).toBe("");
+  expect(first.scrollY()).toBe(0);
+  expect(first.items()[0].title).toBe("first:popular");
+  await first.selectTab("updated");
+  expect(first.browseTab()).toBe("updated");
+  expect(first.items()[0].title).toBe("first:updated");
+});
+
+test("Pixiv search changes invalidate both sections, not rankings, and reject late responses", async () => {
+  resetDiscoverStore();
+  let finish!: () => void;
+  const waiting = new Promise<void>((resolve) => { finish = resolve; });
+  let calls = 0;
+  const art = mockSource("pixiv", async (_kind, query) => {
+    if (++calls === 1) {
+      await waiting;
+      return page("old");
+    }
+    return page(`new:${query}`);
+  });
+  const novels = mockSource("pixiv-novel", async (_kind, query) => page(query));
+  await novels.activate();
+  art.setDraft("art");
+  const old = art.submit();
+  invalidatePixivSearch();
+  expect(novels.items()[0].title).toBe("pixiv-novel:popular");
+  await art.activate();
+  finish();
+  await old;
+  expect(art.items()[0].title).toBe("new:art");
+  novels.setDraft("novel");
+  await novels.submit();
+  invalidatePixivSearch();
+  expect(novels.items()).toEqual([]);
+  expect(art.items()).toEqual([]);
+  await novels.activate();
+  expect(novels.items()[0].title).toBe("novel");
+});
+
+test("Mounted Pixiv search keeps its sort and reloads the submitted query after switching sites", async () => {
+  const app = await open("./test/discover_search.fixture.tsx", { locale: "zh-CN" });
+  expect(app.texts()).toContain("日榜");
+  await app.type("id:discover-search", "art");
+  await app.press("role:button[搜索]");
+  expect(app.texts()).toContain("official:art:latest");
+  expect(app.texts()).not.toContain("日榜");
+  await app.press("role:button[最早]");
+  expect(app.texts()).toContain("official:art:oldest");
+  expect(app.texts()).not.toContain("official:art:latest");
+  await app.press("role:tab[小说]");
+  expect(app.texts()).not.toContain("official:art:oldest");
+  expect(app.texts()).toContain("日榜");
+  await app.press("role:tab[插画]");
+  expect(app.texts()).toContain("official:art:oldest");
+  await app.press("role:button[Change endpoint]");
+  expect(app.texts()).toContain("alternate:art:oldest");
+  expect(app.texts()).not.toContain("official:art:oldest");
+  await app.press("role:button[结束搜索]");
+  expect(app.texts()).toContain("日榜");
+  expect(app.texts()).not.toContain("结束搜索");
+});

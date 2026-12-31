@@ -41,8 +41,24 @@
     "openGallery": "UI 组件库",
     "openSpike": "图片管线验证"
   },
+  "site": {
+    "title": "平台",
+    "all": "全部平台",
+    "filter": "按平台筛选",
+    "noMatches": "没有符合筛选条件的作品",
+    "reset": "重置筛选",
+    "sections": "分区",
+    "browse": "浏览栏目",
+    "settings": "Pixiv 站点设置",
+    "search": "搜索站点",
+    "image": "图片资源站",
+    "official": "官方",
+    "searchHint": "插画和小说共用。选择第三方后，该站点会收到搜索词和小说详情、正文请求。榜单和插画详情仍使用官方站点。",
+    "imageHint": "用于封面、插图、原图和新下载。第三方站点会收到图片请求。",
+    "failed": "未能保存站点设置，请重试。"
+  },
   "nav": {
-    "discover": "发现",
+    "discover": "首页",
     "library": "书架",
     "history": "历史",
     "settings": "设置",
@@ -62,6 +78,18 @@
   "discover": {
     "title": "发现",
     "searchPlaceholder": "搜索作品标题、作者或标签…",
+    "tabDaily": "日榜",
+    "tabRookie": "新人榜",
+    "tabWeekly": "周榜",
+    "tabRecommended": "推荐",
+    "tabUpdated": "最近更新",
+    "endSearch": "结束搜索",
+    "sort": "搜索结果排序",
+    "oldest": "最早",
+    "relevance": "综合",
+    "views": "浏览量",
+    "favorites": "收藏量",
+    "length": "字数最多",
     "tabPopular": "热门",
     "tabLatest": "最新",
     "loadMore": "加载更多",
@@ -102,6 +130,7 @@
     },
     "novel": {
       "typography": "排版",
+      "contentUnavailable": "站点未返回可阅读的正文，请检查作品是否公开。",
       "typographyTitle": "阅读排版设置",
       "typographyDescription": "调整字号、行距、段间距与背景主题，自动保存至本地。",
       "fontSize": "字号",
@@ -118,14 +147,15 @@
   "library": {
     "title": "书架",
     "emptyTitle": "书架为空",
-    "emptyDescription": "在发现页浏览并将喜欢的作品加入书架，即可在此快速继续阅读。",
-    "goDiscover": "去发现"
+    "emptyDescription": "进入平台浏览并将喜欢的作品加入书架，即可在此快速继续阅读。",
+    "goDiscover": "选择平台"
   },
   "history": {
+    "clearAll": "清空全部历史",
     "title": "历史",
     "emptyTitle": "暂无阅读历史",
     "emptyDescription": "打开任意作品阅读后，进度与历史记录会自动保存在本地。",
-    "goDiscover": "去发现"
+    "goDiscover": "选择平台"
   },
   "settings": {
     "title": "设置",
@@ -285,6 +315,7 @@
       "library": "书架",
       "history": "历史",
       "underlineGroup": "下划线标签",
+      "iconGroup": "图标标签",
       "all": "全部",
       "cached": "已缓存",
       "readingPrefs": "阅读偏好",
@@ -318,8 +349,8 @@
       "sampleIllustrationSubtitle": "8 张原图",
       "cachedTag": "已缓存",
       "emptyTitle": "书架为空",
-      "emptyDescription": "在发现页浏览并将喜欢的作品加入书架。",
-      "goDiscover": "去发现"
+      "emptyDescription": "进入平台浏览并将喜欢的作品加入书架。",
+      "goDiscover": "选择平台"
     },
     "dialog": {
       "clearCacheTitle": "清除图片缓存？",

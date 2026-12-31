@@ -41,8 +41,24 @@
     "openGallery": "UI gallery",
     "openSpike": "Image pipeline spike"
   },
+  "site": {
+    "title": "Platforms",
+    "all": "All platforms",
+    "filter": "Filter by platform",
+    "noMatches": "No matching works",
+    "reset": "Reset filters",
+    "sections": "Sections",
+    "browse": "Browse sections",
+    "settings": "Pixiv sites",
+    "search": "Search site",
+    "image": "Image host",
+    "official": "Official",
+    "searchHint": "The selected site receives searches, novel details and chapter requests. Rankings and illustration details stay on Pixiv.",
+    "imageHint": "Applies to covers, illustrations, originals and new downloads. The selected host receives image requests.",
+    "failed": "Could not save site settings. Try again."
+  },
   "nav": {
-    "discover": "Discover",
+    "discover": "Home",
     "library": "Library",
     "history": "History",
     "settings": "Settings",
@@ -62,6 +78,18 @@
   "discover": {
     "title": "Discover",
     "searchPlaceholder": "Search titles, authors, or tags…",
+    "tabDaily": "Daily",
+    "tabRookie": "Rookies",
+    "tabWeekly": "Weekly",
+    "tabRecommended": "Recommended",
+    "tabUpdated": "Recently updated",
+    "endSearch": "End search",
+    "sort": "Sort search results",
+    "oldest": "Oldest",
+    "relevance": "Relevance",
+    "views": "Views",
+    "favorites": "Bookmarks",
+    "length": "Word count",
     "tabPopular": "Popular",
     "tabLatest": "Latest",
     "loadMore": "Load more",
@@ -102,6 +130,7 @@
     },
     "novel": {
       "typography": "Typography",
+      "contentUnavailable": "The site returned no readable text. Check whether this work is public.",
       "typographyTitle": "Reading typography",
       "typographyDescription": "Adjust font size, line height, paragraph spacing, and theme.",
       "fontSize": "Font size",
@@ -118,14 +147,15 @@
   "library": {
     "title": "Library",
     "emptyTitle": "Library is empty",
-    "emptyDescription": "Browse Discover and save works to your library to pick up where you left off.",
-    "goDiscover": "Go to Discover"
+    "emptyDescription": "Browse a platform and save works to your library to pick up where you left off.",
+    "goDiscover": "Choose a platform"
   },
   "history": {
+    "clearAll": "Clear all history",
     "title": "History",
     "emptyTitle": "No reading history",
     "emptyDescription": "Your recently read works and reading positions will appear here automatically.",
-    "goDiscover": "Go to Discover"
+    "goDiscover": "Choose a platform"
   },
   "settings": {
     "title": "Settings",
@@ -285,6 +315,7 @@
       "library": "Library",
       "history": "History",
       "underlineGroup": "Underline tabs",
+      "iconGroup": "Icon tabs",
       "all": "All",
       "cached": "Cached",
       "readingPrefs": "Reading preferences",
@@ -318,8 +349,8 @@
       "sampleIllustrationSubtitle": "8 original images",
       "cachedTag": "Cached",
       "emptyTitle": "Library is empty",
-      "emptyDescription": "Browse Discover and save works you like to your library.",
-      "goDiscover": "Go to Discover"
+      "emptyDescription": "Browse a platform and save works you like to your library.",
+      "goDiscover": "Choose a platform"
     },
     "dialog": {
       "clearCacheTitle": "Clear image cache?",

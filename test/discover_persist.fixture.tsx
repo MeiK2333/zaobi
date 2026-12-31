@@ -1,9 +1,33 @@
-import { mount } from "nsh";
+import { mount, Storage } from "nsh";
 import { AppShell } from "../src/app/AppShell";
 import { resetDiscoverStore } from "../src/core/discoverStore";
+import { pixivSearchSite } from "../src/core/pixivSettings";
 import { registerSource } from "../src/sources/registry";
 
 resetDiscoverStore();
+
+for (const kind of ["illustration", "novel"] as const) {
+  const id = kind === "novel" ? "pixiv-novel" : "pixiv";
+  let searches = 0;
+  registerSource({
+    id, name: kind === "novel" ? "Pixiv 小说" : "Pixiv", kinds: [kind],
+    browseTabs: kind === "novel" ? ["daily", "latest"] : ["daily", "rookie"],
+    searchOrders: ["latest", "oldest"],
+    async discover() { return { items: [], hasNext: false }; },
+    async search(_, query) {
+      await Storage.setItem(`test.searches.${id}`, String(++searches));
+      return {
+        items: [{
+          id: `${id}:1`, sourceId: id, externalId: "1", kind,
+          title: `${kind}:${pixivSearchSite()}:${query}`,
+          coverUrl: "asset:/icon.png", authors: [], tags: [], updatedAt: 0,
+        }],
+        hasNext: false,
+      };
+    },
+    async getDetail() { throw new Error("unexpected detail"); },
+  });
+}
 
 registerSource({
   id: "mock-novel",

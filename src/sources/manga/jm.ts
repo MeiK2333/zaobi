@@ -131,10 +131,12 @@ export function createJmSource(transport: JmApiTransport = nativeJmTransport): S
     id: "jm",
     name: "JM",
     kinds: ["manga"] as readonly MediaKind[],
+    browseTabs: ["popular", "updated"],
+    searchOrders: ["latest", "popular"],
 
     async discover(_kind, tab, cursor) {
       const page = cursor ? Number.parseInt(cursor, 10) || 1 : 1;
-      const order = tab === "latest" ? "mr" : "mv";
+      const order = tab === "updated" ? "mr" : "mv";
       const data = await fetchJson<JmSearchPage>(
         `/categories/filter?page=${page}&o=${order}&c=0`,
       );
@@ -149,7 +151,7 @@ export function createJmSource(transport: JmApiTransport = nativeJmTransport): S
       };
     },
 
-    async search(_kind, query, cursor) {
+    async search(_kind, query, cursor, order) {
       const trimmed = query.trim();
       const page = cursor ? Number.parseInt(cursor, 10) || 1 : 1;
       // Direct JM ID lookup (e.g. "JM350234" or "350234") on first page
@@ -160,7 +162,7 @@ export function createJmSource(transport: JmApiTransport = nativeJmTransport): S
           return { items: [detail.item], hasNext: false };
         }
       }
-      return querySearch(trimmed, page, "mr");
+      return querySearch(trimmed, page, order === "popular" ? "mv" : "mr");
     },
 
     async getDetail(externalId): Promise<MediaDetailResult> {

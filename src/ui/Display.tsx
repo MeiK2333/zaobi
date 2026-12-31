@@ -106,7 +106,20 @@ export function Separator(props: SeparatorProps) {
   );
 }
 
+/** Shared page heading with optional navigation actions in reading order. */
+export function PageHeading(props: { title: string; start?: JSX.Element; end?: JSX.Element }) {
+  return (
+    <View class="flex-row items-center gap-3 px-4 py-3">
+      {props.start}
+      <Text class="flex-1 text-xl font-semibold text-foreground">{props.title}</Text>
+      {props.end}
+    </View>
+  );
+}
+
 export interface ListItemProps {
+  /** Prominent entry point with a larger icon and a disclosure indicator. */
+  variant?: "default" | "entry";
   title: string;
   subtitle?: string;
   leadingIcon?: IconName;
@@ -120,24 +133,28 @@ export interface ListItemProps {
 }
 
 export function ListItem(props: ListItemProps) {
-  const rowPadding = platform.desktop ? "min-h-9 px-3 py-2" : "min-h-12 px-4 py-3";
+  const entry = props.variant === "entry";
+  const rowPadding = entry
+    ? "bg-card border border-border px-4 py-4"
+    : platform.desktop ? "min-h-9 px-3 py-2" : "min-h-12 px-4 py-3";
   const content = (
     <View class="flex-1 flex-row items-center gap-3">
       {props.leadingIcon ? (
-        <View class="size-5 items-center justify-center">
-          <Icon name={props.leadingIcon} size="sm" tone={props.selected ? "primary" : "muted"} />
+        <View class={entry ? "size-11 rounded-xl bg-accent items-center justify-center" : "size-5 items-center justify-center"}>
+          <Icon name={props.leadingIcon} size={entry ? "lg" : "sm"} tone={entry || props.selected ? "primary" : "muted"} />
         </View>
       ) : null}
       <View class="flex-1 gap-0.5">
-        <Text class="text-sm font-medium text-foreground">{props.title}</Text>
+        <Text class={entry ? "text-base font-semibold text-foreground" : "text-sm font-medium text-foreground"}>{props.title}</Text>
         {props.subtitle ? (
-          <Text class="text-xs text-muted-foreground">{props.subtitle}</Text>
+          <Text class={entry ? "text-sm text-muted-foreground" : "text-xs text-muted-foreground"}>{props.subtitle}</Text>
         ) : null}
       </View>
       {props.trailingText ? (
         <Text class="text-xs text-muted-foreground tabular-nums">{props.trailingText}</Text>
       ) : null}
       {props.trailing}
+      {entry ? <Icon name="chevron-right" tone="muted" size="sm" /> : null}
     </View>
   );
 
@@ -145,11 +162,13 @@ export function ListItem(props: ListItemProps) {
     return (
       <BaseButton
         testID={props.testID}
+        accessibilityLabel={entry ? props.title : undefined}
+        accessibilityHint={entry ? props.subtitle : undefined}
         selected={props.selected}
         disabled={props.disabled}
         onPress={props.onPress}
         class={[
-          "flex-row items-center rounded-lg transition-colors duration-150 motion-reduce:transition-none",
+          "flex-row items-center rounded-lg transition-colors duration-120 motion-reduce:transition-none",
           "hover:bg-accent/60 active:bg-accent selected:bg-accent disabled:opacity-50",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           rowPadding,

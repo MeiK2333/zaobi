@@ -1,5 +1,6 @@
 import { Image, resource, Text, View } from "nsh";
 import { ImageCache, type ResolvedImage } from "../core/bridge";
+import { rewritePixivImageUrl } from "../sources/pixivImage";
 import { Icon, Skeleton } from "../ui";
 
 export interface CachedImageProps {
@@ -13,7 +14,7 @@ export interface CachedImageProps {
 
 export function CachedImage(props: CachedImageProps) {
   const imageResource = resource(
-    () => ({ url: props.url.trim(), referer: props.referer }),
+    () => ({ url: rewritePixivImageUrl(props.url), referer: props.referer }),
     async ({ url, referer }) => {
       if (!url) {
         throw new Error("empty image URL");

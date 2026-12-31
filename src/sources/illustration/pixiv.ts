@@ -1,15 +1,18 @@
 import type { ImageAsset, MediaItem, MediaKind, NamedRef } from "../../core/types";
+import { pixivSearchSite } from "../../core/pixivSettings";
+import { rewritePixivImageUrl } from "../pixivImage";
+import { searchHibiPixiv } from "../pixivSearch";
 import {
   fetchJson,
   nativeHttpTransport,
   type HttpTransport,
   type MediaDetailResult,
   type PageResult,
+  type SearchOrder,
   type SourceAdapter,
 } from "../types";
 
 const SITE_BASE = "https://www.pixiv.net";
-const IMAGE_PROXY_HOST = "i.pixiv.nl";
 const AUTHOR_PAGE_SIZE = 24;
 
 const PIXIV_HEADERS: Record<string, string> = {
@@ -99,19 +102,7 @@ interface PixivUserWorksResponse {
   works?: Record<string, PixivSearchIllustItem>;
 }
 
-/**
- * Dynamically rewrite Pixiv CDN image hosts (`i.pximg.net`, `*.pximg.net`)
- * to `i.pixiv.nl` while preserving the original path and query string.
- */
-export function rewritePixivImageUrl(rawUrl?: string | null): string {
-  if (!rawUrl) return "";
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return "";
-  return trimmed.replace(
-    /^(https?:\/\/)([^/]*\.pximg\.net)(\/|$)/i,
-    `$1${IMAGE_PROXY_HOST}$3`,
-  );
-}
+export { rewritePixivImageUrl };
 
 function stripHtmlTags(raw?: string): string | undefined {
   if (!raw) return undefined;
@@ -228,12 +219,16 @@ export function createPixivSource(transport: HttpTransport = nativeHttpTransport
     query: string,
     sMode: "s_tag" | "s_tag_full",
     cursor?: string,
+    order: SearchOrder = "latest",
   ): Promise<PageResult<MediaItem>> {
     const page = cursor ? Number.parseInt(cursor, 10) || 1 : 1;
+    if (pixivSearchSite() === "hibiapi.getloli.com") {
+      return searchHibiPixiv(transport, "illustration", query, sMode, page, parsePixivSearchItem, order);
+    }
     const encoded = encodeURIComponent(query.trim());
     const url =
       `${SITE_BASE}/ajax/search/illustrations/${encoded}` +
-      `?word=${encoded}&order=date_d&mode=safe&p=${page}&s_mode=${sMode}&type=illust&lang=zh`;
+      `?word=${encoded}&order=${order === "oldest" ? "date" : "date_d"}&mode=all&p=${page}&s_mode=${sMode}&type=illust&lang=zh`;
     const body = await fetchPixivAjax<PixivSearchResponse>(url);
     const raw = body.illust?.data ?? [];
     const items = raw
@@ -252,10 +247,12 @@ export function createPixivSource(transport: HttpTransport = nativeHttpTransport
     name: "Pixiv",
     kinds: ["illustration"] as readonly MediaKind[],
     defaultReferer: `${SITE_BASE}/`,
+    browseTabs: ["daily", "rookie"],
+    searchOrders: ["latest", "oldest"],
 
     async discover(_kind, tab, cursor) {
       const page = cursor ? Number.parseInt(cursor, 10) || 1 : 1;
-      const mode = tab === "latest" ? "rookie" : "daily";
+      const mode = tab === "rookie" ? "rookie" : "daily";
       const url = `${SITE_BASE}/ranking.php?mode=${mode}&content=illust&p=${page}&format=json`;
       const json = await fetchJson<PixivRankingResponse>(transport, url, PIXIV_HEADERS);
       const items = (json.contents ?? [])
@@ -274,8 +271,8 @@ export function createPixivSource(transport: HttpTransport = nativeHttpTransport
       };
     },
 
-    async search(_kind, query, cursor) {
-      return searchByMode(query, "s_tag", cursor);
+    async search(_kind, query, cursor, order) {
+      return searchByMode(query, "s_tag", cursor, order);
     },
 
     async getDetail(externalId): Promise<MediaDetailResult> {

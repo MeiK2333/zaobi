@@ -1,10 +1,11 @@
-import { type JSX, platform, Text } from "nsh";
+import { type JSX, platform, Text, View } from "nsh";
 import {
   Tab as BaseTab,
   Tabs as BaseTabs,
   Toggle as BaseToggle,
   ToggleGroup as BaseToggleGroup,
 } from "nsh/base";
+import { Icon, type IconName } from "./Icon";
 
 export type TabsVariant = "underline" | "pill";
 
@@ -46,13 +47,26 @@ export interface TabProps {
   selected?: boolean;
   disabled?: boolean;
   label: string;
+  /** Optional icon shown above a smaller label, for bar-style navigation. */
+  icon?: IconName;
   testID?: string;
   class?: string;
   onPress?: () => void;
 }
 
 export function Tab(props: TabProps) {
-  const padding = platform.desktop ? "px-3 py-1.5 text-sm" : "px-3.5 py-2.5 text-base";
+  const padding = props.icon
+    ? platform.desktop
+      ? "px-3 py-1.5"
+      : "px-3 py-2"
+    : platform.desktop
+      ? "px-3 py-1.5"
+      : "px-3.5 py-2.5";
+  const labelClass = props.icon
+    ? "text-[11px]"
+    : platform.desktop
+      ? "text-sm"
+      : "text-base";
 
   return (
     <BaseTab
@@ -69,9 +83,22 @@ export function Tab(props: TabProps) {
         .filter(Boolean)
         .join(" ")}
     >
-      <Text class="font-medium text-muted-foreground group-selected:text-foreground">
-        {props.label}
-      </Text>
+      {props.icon ? (
+        <View class="items-center justify-center gap-0.5">
+          <Icon
+            name={props.icon}
+            size="md"
+            tone={props.selected ? "primary" : "muted"}
+          />
+          <Text class={`${labelClass} font-medium text-muted-foreground group-selected:text-foreground`}>
+            {props.label}
+          </Text>
+        </View>
+      ) : (
+        <Text class={`${labelClass} font-medium text-muted-foreground group-selected:text-foreground`}>
+          {props.label}
+        </Text>
+      )}
     </BaseTab>
   );
 }

@@ -5,6 +5,7 @@ import { createPixivSource, rewritePixivImageUrl } from "./src/sources/illustrat
 import { createJmSource, normalizeJmId } from "./src/sources/manga/jm";
 import { createMangaCopySource } from "./src/sources/manga/mangacopy";
 import { createManhuaguiSource } from "./src/sources/manga/manhuagui";
+import { createBanshanrenSource } from "./src/sources/novel/banshanren";
 import { createPixivNovelSource } from "./src/sources/novel/pixivNovel";
 import type { HttpTransport } from "./src/sources/types";
 
@@ -43,7 +44,7 @@ for (const colorScheme of ["light", "dark"] as const) {
     }
 
     expect(app.texts()).toContain("严格模式");
-    expect(app.texts()).toContain("发现");
+    expect(app.texts()).toContain("首页");
     expect(app.texts()).toContain("书架");
     expect(app.texts()).toContain("历史");
     expect(app.texts()).toContain("设置");
@@ -98,7 +99,7 @@ test("4-stage ECH startup renders in English for en-US locale", async () => {
   }
 
   expect(app.texts()).toContain("Strict mode");
-  expect(app.texts()).toContain("Discover");
+  expect(app.texts()).toContain("Home");
 });
 
 test("startup failure shows error and recovers on retry", async () => {
@@ -164,7 +165,7 @@ test("narrow viewport renders compact bottom navigation shell", async () => {
     storage: { scenario: "instant" },
   });
   await app.clock!.runFor(1600);
-  expect(app.texts()).toContain("发现");
+  expect(app.texts()).toContain("首页");
   expect(app.texts()).toContain("书架");
   await app.press("id:nav-settings");
   expect(app.texts()).toContain("网络连接");
@@ -478,7 +479,7 @@ test("MangaCopy and Pixiv source adapters parse responses via injected transport
 
   expect(
     rewritePixivImageUrl("https://i.pximg.net/img-original/img/2026/a.png"),
-  ).toBe("https://i.pixiv.nl/img-original/img/2026/a.png");
+  ).toBe("https://i.pximg.net/img-original/img/2026/a.png");
 
   const mangaCopy = createMangaCopySource(mockTransport);
   const mangaPage = await mangaCopy.discover("manga", "popular");
@@ -496,12 +497,12 @@ test("MangaCopy and Pixiv source adapters parse responses via injected transport
   expect(illustPage.items.length).toBe(1);
   expect(illustPage.items[0].id).toBe("pixiv:123456");
   expect(illustPage.items[0].coverUrl).toBe(
-    "https://i.pixiv.nl/c/240x480/img-master/img/2026/01/01/123456_p0_master1200.jpg",
+    "https://i.pximg.net/c/240x480/img-master/img/2026/01/01/123456_p0_master1200.jpg",
   );
   const detail = await pixiv.getDetail("123456");
   expect(detail.images!.length).toBe(1);
-  expect(detail.images![0].url).toBe("https://i.pixiv.nl/img-master/123456_p0_master1200.jpg");
-  expect(detail.images![0].originalUrl).toBe("https://i.pixiv.nl/img-original/123456_p0.png");
+  expect(detail.images![0].url).toBe("https://i.pximg.net/img-master/123456_p0_master1200.jpg");
+  expect(detail.images![0].originalUrl).toBe("https://i.pximg.net/img-original/123456_p0.png");
 });
 
 test("MangaReader and IllustrationViewer support mode switching and navigation", async () => {
@@ -549,7 +550,7 @@ test("MangaReader and IllustrationViewer support mode switching and navigation",
   await Db.removeHistory("gutendex:1342");
 });
 
-test("Pixiv Novel source adapter parses top list, series, inline images, and i.pixiv.nl URLs", async () => {
+test("Pixiv Novel source adapter parses top list, series, inline images, and i.pximg.net URLs", async () => {
   const mockTransport: HttpTransport = {
     async fetch(req) {
       if (req.url.includes("www.pixiv.net/ajax/top/novel")) {
@@ -569,9 +570,13 @@ test("Pixiv Novel source adapter parses top list, series, inline images, and i.p
                     userId: "9001",
                     userName: "作者A",
                     tags: ["原创"],
-                    xRestrict: 0,
+                    xRestrict: 1,
                   },
                 ],
+              },
+              page: {
+                ranking: { items: [{ id: "30013130" }] },
+                newNovels: ["30013130"],
               },
             },
           }),
@@ -591,7 +596,7 @@ test("Pixiv Novel source adapter parses top list, series, inline images, and i.p
               coverUrl: "https://i.pximg.net/novel-cover-master/cover.jpg",
               userId: "9001",
               userName: "作者A",
-              content: "[chapter:序章]\n[[rb:星空 > ほしぞら]]很美。\n[uploadedimage:777]\n[newpage]\n尾声。",
+              content: "[chapter:序章]\n[b:[[rb:星空 > ほしぞら]]很美。]\n[uploadedimage:777]\n[newpage]\n尾声。",
               textEmbeddedImages: {
                 "777": {
                   urls: {
@@ -609,13 +614,14 @@ test("Pixiv Novel source adapter parses top list, series, inline images, and i.p
   };
 
   const novelSource = createPixivNovelSource(mockTransport);
-  const page = await novelSource.discover("novel", "popular");
+  const page = await novelSource.discover("novel", "daily");
   expect(page.items.length).toBe(1);
   expect(page.items[0].id).toBe("pixiv-novel:30013130");
-  expect(page.items[0].coverUrl).toBe("https://i.pixiv.nl/c/600x600/novel-cover-master/cover.jpg");
+  expect(page.items[0].coverUrl).toBe("https://i.pximg.net/c/600x600/novel-cover-master/cover.jpg");
+  expect((await novelSource.discover("novel", "latest")).items.length).toBe(1);
 
   const detail = await novelSource.getDetail("30013130");
-  expect(detail.item.coverUrl).toBe("https://i.pixiv.nl/novel-cover-master/cover.jpg");
+  expect(detail.item.coverUrl).toBe("https://i.pximg.net/novel-cover-master/cover.jpg");
   expect(detail.chapters!.length).toBe(1);
 
   const blocks = await novelSource.getNovelContent!(detail.chapters![0].externalId);
@@ -624,11 +630,104 @@ test("Pixiv Novel source adapter parses top list, series, inline images, and i.p
     { type: "text", text: "星空很美。" },
     {
       type: "image",
-      url: "https://i.pixiv.nl/novel-image/777.jpg",
+      url: "https://i.pximg.net/novel-image/777.jpg",
       referer: "https://www.pixiv.net/",
     },
     { type: "text", text: "尾声。" },
   ]);
+});
+
+test("Wide Home aligns platform entries and supports keyboard navigation", async () => {
+  const app = await open("./test/discover_persist.fixture.tsx", {
+    platform: "macos", width: 1200, height: 800, locale: "zh-CN",
+  });
+  const first = app.layout("id:site-mangacopy")!;
+  const second = app.layout("id:site-manhuagui")!;
+  expect(first.y).toBe(second.y);
+  expect(second.x).toBeGreaterThan(first.x + first.width);
+  await app.keyboard.press("mod+2");
+  expect(app.texts()).toContain("全部平台");
+  await app.keyboard.press("mod+1");
+  expect(app.texts()).toContain("Pixiv");
+});
+
+test("Pixiv shares site settings and restores the last section from Home", async () => {
+  const app = await open("./test/discover_persist.fixture.tsx", {
+    width: 390, height: 844, locale: "zh-CN",
+  });
+  expect(app.texts()).not.toContain("Pixiv 小说");
+  expect(app.texts()).not.toContain("搜索");
+  expect(app.layout("id:site-manhuagui")!.y).toBeGreaterThan(app.layout("id:site-mangacopy")!.y);
+  await app.press("role:button[Pixiv]");
+  expect(app.texts()).toContain("日榜");
+  expect(app.texts()).toContain("新人榜");
+  await app.press("小说");
+  expect(app.texts()).not.toContain("新人榜");
+  await app.type("id:discover-search", "sky");
+  await app.press("role:button[搜索]");
+  expect(app.texts()).toContain("novel:official:sky");
+  await app.press("role:button[Pixiv 站点设置]");
+  await app.press("label:搜索站点");
+  await app.press("hibiapi.getloli.com");
+  await app.press("label:图片资源站");
+  await app.press("i.pixiv.cat");
+  expect(app.storage()["zaobi.pixiv.search"]).toBe("hibiapi.getloli.com");
+  expect(app.storage()["zaobi.pixiv.image"]).toBe("i.pixiv.cat");
+  expect(app.storage()["test.searches.pixiv-novel"]).toBe("1");
+  await app.press("role:button[返回]");
+  expect(app.storage()["test.searches.pixiv-novel"]).toBe("2");
+  expect(app.texts()).toContain("novel:hibiapi.getloli.com:sky");
+  await app.back();
+  await app.press("role:button[Pixiv]");
+  expect(app.texts()).toContain("novel:hibiapi.getloli.com:sky");
+  await app.press("插画");
+  expect(app.texts()).toContain("新人榜");
+  expect(app.texts()).not.toContain("novel:hibiapi.getloli.com:sky");
+  await app.press("role:tab[小说]");
+  expect(app.texts()).toContain("novel:hibiapi.getloli.com:sky");
+  await app.press("role:tab[插画]");
+  await app.press("role:button[Pixiv 站点设置]");
+  expect(app.texts()).toContain("i.pixiv.cat");
+  expect(app.texts()).toContain("hibiapi.getloli.com");
+});
+
+test("Pixiv repeats the submitted search only on return after a site change", async () => {
+  const app = await open("./test/discover_persist.fixture.tsx", { locale: "zh-CN" });
+  const count = () => app.storage()["test.searches.pixiv"];
+  await app.press("role:button[Pixiv]");
+  await app.type("id:discover-search", "sky");
+  await app.press("role:button[搜索]");
+  await app.type("id:discover-search", "draft");
+  await app.press("role:button[Pixiv 站点设置]");
+  await app.press("label:图片资源站");
+  await app.press("i.pixiv.re");
+  expect(count()).toBe("1");
+  await app.back();
+  expect(count()).toBe("2");
+  expect(app.texts()).toContain("illustration:official:sky");
+  await app.press("role:button[Pixiv 站点设置]");
+  await app.press("role:button[返回]");
+  expect(count()).toBe("2");
+  await app.press("role:button[Pixiv 站点设置]");
+  await app.press("label:搜索站点");
+  await app.press("hibiapi.getloli.com");
+  expect(count()).toBe("2");
+  await app.back();
+  expect(count()).toBe("3");
+  expect(app.texts()).toContain("illustration:hibiapi.getloli.com:sky");
+});
+
+test("Starting a series novel opens the selected work's chapter, not the first chapter", async () => {
+  const app = await open("./test/novel_series.fixture.tsx", {
+    platform: "macos", width: 1024, height: 768, locale: "zh-CN",
+  });
+  await app.press("role:button[Pixiv]");
+  await app.press("role:tab[小说]");
+  await app.press("id:media-card-pixiv-novel:2");
+  await app.press("id:detail-start-reading");
+  expect(app.texts()).toContain("Chapter 2");
+  expect(app.texts()).toContain("Second chapter body");
+  expect(app.texts()).not.toContain("First chapter body");
 });
 
 test("Discover list preserves loaded items after entering DetailPage and pressing Back", async () => {
@@ -638,7 +737,7 @@ test("Discover list preserves loaded items after entering DetailPage and pressin
     locale: "zh-CN",
   });
 
-  await app.press("id:discover-source-mock-novel");
+  await app.press("role:button[Mock Novel]");
   expect(app.texts()).toContain("Persistent Novel Title");
 
   await app.press("id:media-card-mock-novel:book-1");
@@ -649,7 +748,8 @@ test("Discover list preserves loaded items after entering DetailPage and pressin
   expect(app.texts()).toContain("Persistent Novel Title");
 
   // Switching to another source immediately clears the previous list while loading
-  await app.press("id:discover-source-mock-slow");
+  await app.press("role:button[返回]");
+  await app.press("role:button[Mock Slow]");
   expect(app.texts()).not.toContain("Persistent Novel Title");
   expect(app.texts()).toContain("加载中");
 });
@@ -751,6 +851,167 @@ test("JM source adapter parses discover, search, detail, and chapter pages", asy
   expect(pages[0].url).toBe("https://cdn-msp.jmapiproxy1.cc/media/photos/350235/00001.webp");
 });
 
+test("Banshanren source adapter parses list, search, detail catalog, and chapter paragraphs", async () => {
+  const listHtml = `
+    <div class="latest-list">
+      <a href="/novel/yehuo" class="latest-card" title="野火">
+        <div class="latest-row">
+          <img class="latest-cover encrypted-image" src="https://b.swiftpipe.net/static/image/loading.jpg" data-src="https://b.swiftpipe.net/image/cover/a1b5293dc4f24d27b261764dc20ac71d.webp" alt="野火封面">
+          <div class="latest-copy">
+            <div class="latest-title-row"><div class="latest-title">野火</div></div>
+            <div class="latest-desc">简介文本 &amp; 更多</div>
+            <div class="latest-bottom">
+              <div class="latest-meta"><span class="latest-meta-a">夏多布里昂</span><span class="latest-status is-done">完结</span><span class="latest-meta-b">205章</span></div>
+              <div class="latest-tags"><span class="latest-tag">#高H</span><span class="latest-tag">#1V1</span></div>
+            </div>
+          </div>
+        </div>
+      </a>
+    </div>
+    <form class="al-jump" data-url="/all/0-0-0-0-0-0-5-{page}/" data-total="222"></form>
+  `;
+  const searchHtml = `
+    <div class="latest-list">
+      <a href="/novel/yehuo" class="latest-card" title="野火">
+        <div class="latest-row">
+          <img class="latest-cover encrypted-image" src="https://b.swiftpipe.net/static/image/loading.jpg" data-src="https://b.swiftpipe.net/image/cover/a1b5293dc4f24d27b261764dc20ac71d.webp" alt="野火封面">
+          <div class="latest-copy">
+            <div class="latest-title">野火</div>
+            <div class="latest-desc">搜索简介</div>
+            <div class="latest-meta">完结 · 205章 · 夏多布里昂</div>
+            <div class="latest-tags"><span class="latest-tag">#高H</span></div>
+          </div>
+        </div>
+      </a>
+    </div>
+  `;
+  const detailHtml = `
+    <meta property="og:image" content="https://b.swiftpipe.net/thumb/a1b5293dc4f24d27b261764dc20ac71d.webp">
+    <section class="dt-hero">
+      <div class="dt-cover"><div class="cv"><img class="encrypted-image" src="https://b.swiftpipe.net/static/image/loading.jpg" data-src="https://b.swiftpipe.net/image/cover/a1b5293dc4f24d27b261764dc20ac71d.webp" alt="野火"></div></div>
+      <div class="dt-intro">
+        <span class="dt-status-pill is-finished">已完结</span>
+        <div class="dt-tags"><a class="dt-tag" href="/all/0-5-0-0-0-0-1-1/">BG言情</a></div>
+        <h1 class="dt-title">野火</h1>
+        <div class="dt-byline"><a class="dt-author" href="/author/%E5%A4%8F%E5%A4%9A%E5%B8%83%E9%87%8C%E6%98%82" title="夏多布里昂的全部作品">夏多布里昂 · 著</a></div>
+        <div class="latest-tags latest-tags-hero">
+          <a class="latest-tag" href="/all/0-0-0-0-0-1-1-1/"><span class="latest-tag-hash">#</span>高H</a>
+        </div>
+      </div>
+    </section>
+    <a class="dt-cat-strip" href="/novel/yehuo/1248504367464580203"><span class="dt-cat-strip-time"><span data-ago="1777835349000">2026.05.04</span></span></a>
+    <p class="dt-summary-text" id="dtSummary">大一暑假，林晚晚去山里写生。</p>
+    <div class="dt-cat-vols" data-partial="1" data-src="/novel/yehuo/catalog">
+      <div class="dt-cat-vol">
+        <span class="dt-cat-vol-name">正文</span>
+        <div class="dt-chapters">
+          <a href="/novel/yehuo/1248504367464580203" class="dt-ch" data-no="1" title="第1章 父女相聚">
+            <div class="dt-ch-main"><span class="dt-ch-name">第1章 父女相聚</span><span class="dt-ch-time">2026.05.04</span></div>
+          </a>
+          <a href="/novel/yehuo/1248504367468774508" class="dt-ch" data-no="2" title="第2章 偷看爸爸洗澡">
+            <div class="dt-ch-main"><span class="dt-ch-name">第2章 偷看爸爸洗澡</span><span class="dt-ch-time">2026.05.04</span></div>
+          </a>
+        </div>
+      </div>
+    </div>
+  `;
+  const catalogHtml = `
+    <div class="dt-cat-vol">
+      <span class="dt-cat-vol-name">第一卷 求粮</span>
+      <a href="/novel/yehuo/1248504367464580203" class="dt-ch" data-no="1" title="第1章 父女相聚"><span class="dt-ch-name">第1章 父女相聚</span><span class="dt-ch-time">2026.05.04</span></a>
+      <a href="/novel/yehuo/1248504367468774508" class="dt-ch" data-no="2" title="第2章 偷看爸爸洗澡"><span class="dt-ch-name">第2章 偷看爸爸洗澡</span><span class="dt-ch-time">2026.05.04</span></a>
+    </div>
+    <div class="dt-cat-vol">
+      <span class="dt-cat-vol-name">第二卷 办事</span>
+      <a href="/novel/yehuo/1248504367468774509" class="dt-ch" data-no="3" title="第3章 被爸爸顶到了"><span class="dt-ch-name">第3章 被爸爸顶到了</span><span class="dt-ch-time">2026.05.05</span></a>
+    </div>
+  `;
+  const chapterHtml = `
+    <main class="rd-stage"><article class="rd-content" id="rdContent">
+      <h1 class="rd-ch-title">第1章 父女相聚</h1>
+      <p class="rd-ch-sub">本章 1,805 字</p>
+      <p class="rd-p" data-pid="0">林晚晚和爸爸有两年没见面了。<button type="button" class="rd-p-ghost" data-pid="0"><svg class="ic"></svg></button></p>
+      <p class="rd-p" data-pid="1">第二段 &amp; 更多内容<br>换行</p>
+    </article></main>
+  `;
+
+  const requestedUrls: string[] = [];
+  const transport: HttpTransport = {
+    async fetch(req) {
+      requestedUrls.push(req.url);
+      let bodyText: string | undefined;
+      if (req.url.includes("/search/index")) {
+        bodyText = searchHtml;
+      } else if (req.url.endsWith("/novel/yehuo/catalog")) {
+        bodyText = catalogHtml;
+      } else if (req.url.endsWith("/novel/yehuo")) {
+        bodyText = detailHtml;
+      } else if (req.url.includes("/novel/yehuo/")) {
+        bodyText = chapterHtml;
+      } else if (req.url.includes("/all/")) {
+        bodyText = listHtml;
+      } else if (req.url.includes("/author/")) {
+        bodyText = listHtml;
+      }
+      if (bodyText === undefined) throw new Error(`unexpected URL: ${req.url}`);
+      return { status: 200, url: req.url, headers: {}, bodyText };
+    },
+  };
+
+  const source = createBanshanrenSource(transport);
+  const page = await source.discover("novel", "popular");
+  expect(page.items.length).toBe(1);
+  expect(page.items[0].id).toBe("banshanren:yehuo");
+  expect(page.items[0].title).toBe("野火");
+  expect(page.items[0].coverUrl).toBe(
+    "https://b.swiftpipe.net/thumb/a1b5293dc4f24d27b261764dc20ac71d.webp",
+  );
+  expect(page.items[0].coverReferer).toBe("https://www.banshanren.com/");
+  expect(page.items[0].authors[0].name).toBe("夏多布里昂");
+  expect(page.items[0].tags.map((tag) => tag.name)).toEqual(["高H", "1V1"]);
+  expect(page.items[0].status).toBe("completed");
+  expect(page.items[0].summary).toBe("简介文本 & 更多");
+  expect(page.hasNext).toBe(true);
+  expect(page.nextCursor).toBe("2");
+
+  await source.discover("novel", "updated");
+  expect(requestedUrls).toContain(
+    "https://www.banshanren.com/all/0-0-0-0-0-0-5-1/",
+  );
+  expect(requestedUrls).toContain(
+    "https://www.banshanren.com/all/0-0-0-0-0-0-2-1/",
+  );
+
+  const search = await source.search("novel", "野火");
+  expect(search.items[0].authors[0].name).toBe("夏多布里昂");
+  expect(search.items[0].status).toBe("completed");
+
+  const detail = await source.getDetail("yehuo");
+  expect(detail.item.title).toBe("野火");
+  expect(detail.item.authors[0]).toEqual({ id: "夏多布里昂", name: "夏多布里昂" });
+  expect(detail.item.tags[0]).toEqual({ id: "1", name: "高H" });
+  expect(detail.item.summary).toBe("大一暑假，林晚晚去山里写生。");
+  expect(detail.item.updatedAt).toBe(1777835349000);
+  expect(detail.chapters!.map((chapter) => chapter.title)).toEqual([
+    "第1章 父女相聚",
+    "第2章 偷看爸爸洗澡",
+    "第3章 被爸爸顶到了",
+  ]);
+  expect(detail.chapters![2].volume).toBe("第二卷 办事");
+  expect(detail.chapters![0].externalId).toBe("yehuo/1248504367464580203");
+
+  const blocks = await source.getNovelContent!(detail.chapters![0].externalId);
+  expect(blocks).toEqual([
+    { type: "text", text: "林晚晚和爸爸有两年没见面了。" },
+    { type: "text", text: "第二段 & 更多内容\n换行" },
+  ]);
+
+  const authorWorks = await source.getAuthorWorks!("夏多布里昂");
+  expect(authorWorks.items[0].id).toBe("banshanren:yehuo");
+  const tagWorks = await source.getTagWorks!("1");
+  expect(tagWorks.items[0].id).toBe("banshanren:yehuo");
+});
+
 test("mobile viewport shows 2-column MediaGrid and native back pops DetailPage", async () => {
   const app = await open("./test/discover_persist.fixture.tsx", {
     width: 390,
@@ -758,8 +1019,7 @@ test("mobile viewport shows 2-column MediaGrid and native back pops DetailPage",
     locale: "zh-CN",
   });
 
-  await app.press("id:discover-filter-novel");
-  await app.press("id:discover-source-mock-novel");
+  await app.press("role:button[Mock Novel]");
 
   const cell1 = app.layout("id:media-cell-mock-novel:book-1");
   const cell2 = app.layout("id:media-cell-mock-novel:book-2");

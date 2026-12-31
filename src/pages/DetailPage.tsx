@@ -9,6 +9,7 @@ import {
 } from "../core/store";
 import type { Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
 import { getSource } from "../sources/registry";
+import { rewritePixivImageUrl } from "../sources/pixivImage";
 import { Badge, Button, Empty, ListItem, Separator, Spinner, Surface } from "../ui";
 
 export interface DetailPageProps {
@@ -87,7 +88,7 @@ export function DetailPage(props: DetailPageProps) {
         kind: "illustration",
         title: detailItem().title,
         assets: imgs.map((img, idx) => ({
-          url: img.originalUrl ?? img.url,
+          url: rewritePixivImageUrl(img.originalUrl ?? img.url),
           referer: img.referer ?? detailItem().coverReferer,
           fileName: `${String(idx + 1).padStart(3, "0")}.jpg`,
         })),
@@ -108,7 +109,10 @@ export function DetailPage(props: DetailPageProps) {
     }
     const list = chapters();
     if (list.length === 0) return;
-    let chIdx = 0;
+    // A Pixiv search result identifies a single work, even when it belongs to a series.
+    let chIdx = item.sourceId === "pixiv-novel"
+      ? Math.max(0, list.findIndex((chapter) => chapter.externalId === item.externalId))
+      : 0;
     if (history?.chapterId) {
       const found = list.findIndex((c) => c.id === history.chapterId);
       if (found >= 0) chIdx = found;

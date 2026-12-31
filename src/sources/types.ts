@@ -21,14 +21,24 @@ export interface MediaDetailResult {
   images?: ImageAsset[];
 }
 
+export type BrowseTab = "popular" | "latest" | "daily" | "rookie" | "weekly" | "recommended" | "updated";
+export type SearchOrder = "latest" | "oldest" | "popular" | "relevance" | "views" | "favorites" | "updated" | "length";
+
+/** A site returned no readable novel blocks; the reader presents this as a retryable failure. */
+export const NOVEL_CONTENT_EMPTY = "ERR_NOVEL_CONTENT_EMPTY";
+
 export interface SourceAdapter {
   readonly id: string;
   readonly name: string;
   readonly kinds: readonly MediaKind[];
   readonly defaultReferer?: string;
+  /** Real browse categories in display order; the first is the default. */
+  readonly browseTabs?: readonly BrowseTab[];
+  /** Real search orders in display order; the first is the default. Omit when search order is fixed. */
+  readonly searchOrders?: readonly SearchOrder[];
 
   discover(kind: MediaKind, tab: string, cursor?: string): Promise<PageResult<MediaItem>>;
-  search(kind: MediaKind, query: string, cursor?: string): Promise<PageResult<MediaItem>>;
+  search(kind: MediaKind, query: string, cursor?: string, order?: SearchOrder): Promise<PageResult<MediaItem>>;
   getDetail(externalId: string): Promise<MediaDetailResult>;
 
   getMangaPages?(chapterExternalId: string): Promise<ImageAsset[]>;

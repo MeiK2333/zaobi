@@ -3,7 +3,7 @@ import { localePreference, setLocalePreference, t } from "../core/i18n";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
 import { Button, IconButton } from "./Button";
 import { Checkbox, Select, Switch } from "./Controls";
-import { Badge, Empty, ListItem, Separator, Skeleton, Spinner, Surface } from "./Display";
+import { Badge, Empty, ListItem, PageHeading, Separator, Skeleton, Spinner, Surface } from "./Display";
 import { Field, Input, Textarea } from "./Input";
 import { Dialog, Menu, MenuItem, MenuSeparator, Popover, Sheet, Submenu, Toast, Tooltip } from "./Overlays";
 import { Tab, Tabs, Toggle, ToggleGroup } from "./Tabs";
@@ -209,6 +209,26 @@ export function Gallery(props: GalleryProps = {}) {
               onPress={() => activeTab.set("library")}
             />
           </Tabs>
+          <Tabs accessibilityLabel={t("gallery.tab.iconGroup")}>
+            <Tab
+              icon="compass"
+              label={t("gallery.tab.discover")}
+              selected={activeTab() === "discover"}
+              onPress={() => activeTab.set("discover")}
+            />
+            <Tab
+              icon="bookmark"
+              label={t("gallery.tab.library")}
+              selected={activeTab() === "library"}
+              onPress={() => activeTab.set("library")}
+            />
+            <Tab
+              icon="clock"
+              label={t("gallery.tab.history")}
+              selected={activeTab() === "history"}
+              onPress={() => activeTab.set("history")}
+            />
+          </Tabs>
           <ToggleGroup accessibilityLabel={t("gallery.tab.readingPrefs")}>
             <Toggle
               label={t("gallery.tab.webtoon")}
@@ -290,6 +310,8 @@ export function Gallery(props: GalleryProps = {}) {
           </View>
           <Separator />
           <View class="gap-1">
+            <PageHeading title={t("site.title")} />
+            <ListItem variant="entry" leadingIcon="image" title="Pixiv" subtitle={t("media.illustration")} onPress={() => undefined} />
             <ListItem
               leadingIcon="book-open"
               title={t("gallery.display.sampleManga")}

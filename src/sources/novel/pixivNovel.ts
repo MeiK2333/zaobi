@@ -1,15 +1,20 @@
 import type { Chapter, MediaItem, MediaKind, NamedRef, NovelBlock } from "../../core/types";
-import { rewritePixivImageUrl } from "../illustration/pixiv";
+import { pixivSearchSite } from "../../core/pixivSettings";
+import { rewritePixivImageUrl } from "../pixivImage";
+import { searchHibiPixiv } from "../pixivSearch";
 import {
   fetchJson,
   nativeHttpTransport,
   type HttpTransport,
   type MediaDetailResult,
   type PageResult,
+  type SearchOrder,
   type SourceAdapter,
+  NOVEL_CONTENT_EMPTY,
 } from "../types";
 
 const SITE_BASE = "https://www.pixiv.net";
+const HIBI_BASE = "https://hibiapi.getloli.com/api/pixiv";
 const DISCOVER_PAGE_SIZE = 24;
 
 const PIXIV_NOVEL_HEADERS: Record<string, string> = {
@@ -43,6 +48,12 @@ interface PixivTopNovelBody {
   thumbnails?: {
     novel?: PixivNovelSummary[];
   };
+  page?: {
+    ranking?: {
+      items?: Array<{ id?: string | number }>;
+    };
+    newNovels?: Array<string | number>;
+  };
 }
 
 interface PixivSearchNovelBody {
@@ -58,7 +69,39 @@ export interface PixivNovelEmbeddedImage {
     original?: string;
     "1200x1200"?: string;
     "480mw"?: string;
+    "240mw"?: string;
   };
+}
+
+interface HibiNovel {
+  id?: number | string;
+  title?: string;
+  caption?: string;
+  create_date?: string;
+  tags?: Array<{ name?: string }>;
+  user?: { id?: number | string; name?: string };
+  image_urls?: {
+    medium?: string;
+    large?: string;
+    square_medium?: string;
+  };
+  series?: { id?: number | string; title?: string } | null;
+}
+
+interface HibiNovelDetailResponse {
+  novel?: HibiNovel;
+  error?: unknown;
+}
+
+interface HibiNovelSeriesResponse {
+  novels?: HibiNovel[];
+  error?: unknown;
+}
+
+interface HibiNovelContentResponse {
+  text?: string;
+  images?: Record<string, PixivNovelEmbeddedImage> | null;
+  error?: unknown;
 }
 
 export interface PixivNovelDetailBody {
@@ -136,7 +179,7 @@ export function parsePixivNovelSummary(item: PixivNovelSummary): MediaItem | nul
 
 /**
  * Parse Pixiv novel markup into `NovelBlock[]`, resolving inline
- * `[uploadedimage:...]` blocks with `i.pixiv.nl` URLs and cleaning ruby/chapter tags.
+ * `[uploadedimage:...]` blocks with the selected image site and cleaning ruby/chapter tags.
  */
 export function parsePixivNovelContent(
   rawContent: string,
@@ -154,7 +197,8 @@ export function parsePixivNovelContent(
     if (uploadMatch) {
       const img = embeddedImages?.[uploadMatch[1]];
       const rawUrl =
-        img?.urls?.medium ?? img?.urls?.["1200x1200"] ?? img?.urls?.original ?? img?.urls?.["480mw"];
+        img?.urls?.medium ?? img?.urls?.["1200x1200"] ?? img?.urls?.original ??
+        img?.urls?.["480mw"] ?? img?.urls?.["240mw"];
       const rewritten = rewritePixivImageUrl(rawUrl);
       if (rewritten) {
         blocks.push({
@@ -171,6 +215,7 @@ export function parsePixivNovelContent(
       .replace(/\[\[rb:([^>\]]+?)\s*>\s*([^\]]+?)\]\]/gi, "$1")
       .replace(/\[\[jumpuri:([^>\]]+?)\s*>\s*[^\]]+?\]\]/gi, "$1")
       .replace(/\[jump:\d+\]/gi, "")
+      .replace(/\[(?:b|i|u|s):([^\]\n]+)\]/gi, "$1")
       .trim();
 
     if (cleaned.length > 0) {
@@ -184,7 +229,8 @@ export function parsePixivNovelContent(
 export function createPixivNovelSource(
   transport: HttpTransport = nativeHttpTransport,
 ): SourceAdapter {
-  let cachedTopNovels: MediaItem[] | null = null;
+  let cachedRankingNovels: MediaItem[] = [];
+  let cachedNewNovels: MediaItem[] = [];
   let cachedTopExpiresAt = 0;
 
   async function fetchPixivAjax<T>(url: string): Promise<T> {
@@ -202,12 +248,16 @@ export function createPixivNovelSource(
     query: string,
     sMode: "s_tag" | "s_tag_full",
     cursor?: string,
+    order: SearchOrder = "latest",
   ): Promise<PageResult<MediaItem>> {
     const page = cursor ? Number.parseInt(cursor, 10) || 1 : 1;
+    if (pixivSearchSite() === "hibiapi.getloli.com") {
+      return searchHibiPixiv(transport, "novel", query, sMode, page, parsePixivNovelSummary, order);
+    }
     const encoded = encodeURIComponent(query.trim());
     const url =
       `${SITE_BASE}/ajax/search/novels/${encoded}` +
-      `?word=${encoded}&order=date_d&mode=safe&p=${page}&s_mode=${sMode}&lang=zh`;
+      `?word=${encoded}&order=${order === "oldest" ? "date" : "date_d"}&mode=all&p=${page}&s_mode=${sMode}&lang=zh`;
     const body = await fetchPixivAjax<PixivSearchNovelBody>(url);
     const raw = body.novel?.data ?? [];
     const items = raw
@@ -221,44 +271,129 @@ export function createPixivNovelSource(
     };
   }
 
+  function parseHibiNovel(item: HibiNovel): MediaItem | null {
+    return parsePixivNovelSummary({
+      id: item.id,
+      title: item.title || (item.id !== undefined ? `#${item.id}` : undefined),
+      url: item.image_urls?.large ?? item.image_urls?.medium ?? item.image_urls?.square_medium,
+      description: item.caption,
+      userId: item.user?.id,
+      userName: item.user?.name,
+      tags: (item.tags ?? []).map((tag) => tag.name).filter((name): name is string => Boolean(name)),
+      createDate: item.create_date,
+    });
+  }
+
+  async function fetchHibi<T>(url: string): Promise<T> {
+    const response = await fetchJson<T & { error?: unknown }>(transport, url, PIXIV_NOVEL_HEADERS);
+    if (response.error) {
+      throw new Error(`HibiAPI novel request failed: ${url}`);
+    }
+    return response;
+  }
+
+  async function fetchHibiDetail(externalId: string): Promise<HibiNovel> {
+    const response = await fetchHibi<HibiNovelDetailResponse>(
+      `${HIBI_BASE}/novel_detail?id=${encodeURIComponent(externalId)}`,
+    );
+    if (!response.novel?.id) {
+      throw new Error(`Empty Pixiv novel detail for ${externalId}`);
+    }
+    return response.novel;
+  }
+
+  function currentNovelChapter(item: MediaItem): Chapter {
+    return {
+      id: `${item.id}:${item.externalId}`,
+      mediaId: item.id,
+      externalId: item.externalId,
+      index: 0,
+      title: item.title,
+    };
+  }
+
+  function withCurrentChapter(chapters: Chapter[], item: MediaItem): Chapter[] {
+    if (chapters.some((chapter) => chapter.externalId === item.externalId)) return chapters;
+    return [...chapters, currentNovelChapter(item)];
+  }
+
   return {
     id: "pixiv-novel",
     name: "Pixiv 小说",
     kinds: ["novel"] as readonly MediaKind[],
     defaultReferer: `${SITE_BASE}/`,
+    browseTabs: ["daily", "latest"],
+    searchOrders: ["latest", "oldest"],
 
     async discover(_kind, tab, cursor) {
-      const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
-      if (!cachedTopNovels || Date.now() > cachedTopExpiresAt) {
+      void cursor;
+      if (Date.now() > cachedTopExpiresAt) {
         const body = await fetchPixivAjax<PixivTopNovelBody>(
           `${SITE_BASE}/ajax/top/novel?mode=all&lang=zh`,
         );
-        const list = (body.thumbnails?.novel ?? [])
-          .filter((entry) => (entry.xRestrict ?? 0) === 0)
-          .map(parsePixivNovelSummary)
-          .filter((item): item is MediaItem => item !== null);
-        cachedTopNovels = list;
+        const byId = new Map<string, MediaItem>();
+        for (const entry of body.thumbnails?.novel ?? []) {
+          const item = parsePixivNovelSummary(entry);
+          if (item) byId.set(item.externalId, item);
+        }
+        const pick = (ids: ReadonlyArray<string | number | undefined>) => {
+          const seen = new Set<string>();
+          const picked: MediaItem[] = [];
+          for (const raw of ids) {
+            const id = raw === undefined ? "" : String(raw);
+            const item = byId.get(id);
+            if (id && item && !seen.has(id)) {
+              seen.add(id);
+              picked.push(item);
+            }
+          }
+          return picked;
+        };
+        cachedRankingNovels = pick((body.page?.ranking?.items ?? []).map((entry) => entry.id));
+        cachedNewNovels = pick(body.page?.newNovels ?? []);
         cachedTopExpiresAt = Date.now() + 5 * 60 * 1000;
       }
-
-      const pool =
-        tab === "latest"
-          ? [...cachedTopNovels].sort((a, b) => b.updatedAt - a.updatedAt)
-          : cachedTopNovels;
-      const items = pool.slice(offset, offset + DISCOVER_PAGE_SIZE);
-      const nextOffset = offset + items.length;
-      return {
-        items,
-        hasNext: nextOffset < pool.length,
-        nextCursor: nextOffset < pool.length ? String(nextOffset) : undefined,
-      };
+      // Official top exposes finite ranking/new lists, not a paginated stream.
+      return { items: tab === "latest" ? cachedNewNovels : cachedRankingNovels, hasNext: false };
     },
 
-    async search(_kind, query, cursor) {
-      return searchByMode(query, "s_tag", cursor);
+    async search(_kind, query, cursor, order) {
+      return searchByMode(query, "s_tag", cursor, order);
     },
 
     async getDetail(externalId): Promise<MediaDetailResult> {
+      if (pixivSearchSite() === "hibiapi.getloli.com") {
+        const novel = await fetchHibiDetail(externalId);
+        const item = parseHibiNovel(novel);
+        if (!item) throw new Error(`Invalid Pixiv novel detail for ${externalId}`);
+
+        let chapters: Chapter[] = [];
+        if (novel.series?.id) {
+          try {
+            const series = await fetchHibi<HibiNovelSeriesResponse>(
+              `${HIBI_BASE}/novel_series?id=${encodeURIComponent(novel.series.id)}`,
+            );
+            chapters = (series.novels ?? [])
+              .map((entry, index) => {
+                const chapterItem = parseHibiNovel(entry);
+                if (!chapterItem) return null;
+                return {
+                  id: `${item.id}:${chapterItem.externalId}`,
+                  mediaId: item.id,
+                  externalId: chapterItem.externalId,
+                  index,
+                  title: chapterItem.title,
+                } satisfies Chapter;
+              })
+              .filter((chapter): chapter is Chapter => chapter !== null);
+          } catch {
+            // Keep the opened chapter when the series list cannot be fetched.
+          }
+        }
+        chapters = withCurrentChapter(chapters, item).map((chapter, index) => ({ ...chapter, index }));
+        return { item, chapters };
+      }
+
       const encoded = encodeURIComponent(externalId);
       const detail = await fetchPixivAjax<PixivNovelDetailBody>(
         `${SITE_BASE}/ajax/novel/${encoded}?lang=zh`,
@@ -301,26 +436,33 @@ export function createPixivNovelSource(
         }
       }
 
-      if (chapters.length === 0) {
-        chapters = [
-          {
-            id: `${item.id}:${detail.id}`,
-            mediaId: item.id,
-            externalId: detail.id,
-            index: 0,
-            title: item.title,
-          },
-        ];
-      }
-
+      chapters = withCurrentChapter(chapters, item).map((chapter, index) => ({ ...chapter, index }));
       return { item, chapters };
     },
 
     async getNovelContent(chapterExternalId) {
+      if (pixivSearchSite() === "hibiapi.getloli.com") {
+        const response = await fetchHibi<HibiNovelContentResponse>(
+          `${HIBI_BASE}/webview_novel?id=${encodeURIComponent(chapterExternalId)}`,
+        );
+        const blocks = parsePixivNovelContent(response.text ?? "", response.images);
+        if (blocks.length === 0) {
+          const error = new Error(NOVEL_CONTENT_EMPTY) as Error & { code: string };
+          error.code = NOVEL_CONTENT_EMPTY;
+          throw error;
+        }
+        return blocks;
+      }
       const detail = await fetchPixivAjax<PixivNovelDetailBody>(
         `${SITE_BASE}/ajax/novel/${encodeURIComponent(chapterExternalId)}?lang=zh`,
       );
-      return parsePixivNovelContent(detail.content ?? "", detail.textEmbeddedImages);
+      const blocks = parsePixivNovelContent(detail.content ?? "", detail.textEmbeddedImages);
+      if (blocks.length === 0) {
+        const error = new Error(NOVEL_CONTENT_EMPTY) as Error & { code: string };
+        error.code = NOVEL_CONTENT_EMPTY;
+        throw error;
+      }
+      return blocks;
     },
 
     async getAuthorWorks(userId, cursor) {

@@ -125,7 +125,7 @@ export function Select(props: SelectProps) {
     return selected?.label ?? props.placeholder ?? t("ui.select.placeholder");
   };
 
-  const triggerHeight = platform.desktop ? "min-h-8 px-3 text-sm" : "min-h-11 px-3.5 text-base";
+  const triggerHeight = platform.desktop ? "min-h-8 px-3 text-sm" : "min-h-12 px-3.5 text-base";
 
   return (
     <BaseSelect

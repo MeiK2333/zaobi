@@ -1,4 +1,4 @@
-import { computed, signal, View } from "nsh";
+import { cleanup, computed, effect, signal, View } from "nsh";
 import { t } from "nsh/i18n";
 import {
   type EchStartupDriver,
@@ -7,6 +7,7 @@ import {
   nativeEchDriver,
 } from "../core/bridge";
 import { loadSavedLocale } from "../core/i18n";
+import { loadPixivSettings } from "../core/pixivSettings";
 import { refreshStore } from "../core/store";
 import { loadSavedAppearance } from "../core/theme";
 import { StartupStatus } from "../ui";
@@ -34,7 +35,8 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
   const step = signal(0);
   const error = signal<string | null>(null);
   const status = signal<EchStatus | null>(null);
-  const loading = computed(() => status() === null);
+  const preferencesReady = signal(false);
+  const loading = computed(() => status() === null || !preferencesReady());
   let runId = 0;
 
   async function runStartup(targetMode: "ech" | "partial" = "ech") {
@@ -129,10 +131,18 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
     }
   }
 
-  void loadSavedLocale();
-  void loadSavedAppearance();
-  void refreshStore().catch(() => undefined);
-  void runStartup();
+  effect(() => {
+    void loadSavedLocale();
+    void loadSavedAppearance();
+    void loadPixivSettings().then(() => preferencesReady.set(true));
+    void refreshStore().catch(() => undefined);
+    // Start after the effect's tracking phase; startup writes its own progress signals.
+    const initialRun = runId;
+    void Promise.resolve().then(() => {
+      if (runId === initialRun) return runStartup();
+    });
+    cleanup(() => { runId++; });
+  });
 
   return (
     <View class="flex-1 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] bg-background">

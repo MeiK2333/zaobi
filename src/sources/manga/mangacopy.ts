@@ -268,10 +268,11 @@ export function createMangaCopySource(transport: HttpTransport = nativeHttpTrans
     name: "拷贝漫画",
     kinds: ["manga"] as readonly MediaKind[],
     defaultReferer: `${SITE_BASE}/`,
+    browseTabs: ["popular", "updated"],
 
     async discover(_kind, tab, cursor) {
       const offset = cursor ? Number.parseInt(cursor, 10) || 0 : 0;
-      const ordering = tab === "latest" ? "-datetime_updated" : "-popular";
+      const ordering = tab === "updated" ? "-datetime_updated" : "-popular";
       const url = `${API_BASE}/comics?free_type=1&limit=${PAGE_LIMIT}&offset=${offset}&ordering=${ordering}&_update=true`;
       return queryComicList(url, offset);
     },

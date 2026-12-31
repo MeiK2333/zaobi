@@ -1,181 +1,158 @@
-import { batch, computed, signal } from "nsh";
-import { listSources } from "../sources/registry";
-import type { MediaItem, MediaKindFilter } from "./types";
+import { batch, signal } from "nsh";
+import { getSource } from "../sources/registry";
+import type { BrowseTab, SearchOrder } from "../sources/types";
+import type { MediaItem } from "./types";
 
-export type DiscoverSortTab = "popular" | "latest";
+type DiscoverStore = ReturnType<typeof createDiscoverStore>;
+const stores = new Map<string, DiscoverStore>();
 
-const _kind = signal<MediaKindFilter>("all");
-const _selectedSourceId = signal<string | null>(null);
-const _tab = signal<DiscoverSortTab>("popular");
-const _query = signal("");
-const _items = signal<MediaItem[]>([]);
-const _loading = signal(false);
-const _error = signal<string | null>(null);
-const _hasNext = signal(false);
-const _nextCursor = signal<string | undefined>(undefined);
-const _hasFetched = signal(false);
-const _scrollY = signal(0);
-
-let runId = 0;
-
-export const availableDiscoverSources = computed(() => listSources(_kind()));
-
-export const activeDiscoverSource = computed(() => {
-  const list = availableDiscoverSources();
-  const chosen = _selectedSourceId();
-  return list.find((source) => source.id === chosen) ?? list[0] ?? null;
-});
-
-export function discoverKind(): MediaKindFilter {
-  return _kind();
+/** One in-memory browsing session per source, including separate Pixiv sections. */
+export function discoverStore(sourceId: string): DiscoverStore {
+  let store = stores.get(sourceId);
+  if (!store) {
+    store = createDiscoverStore(sourceId);
+    stores.set(sourceId, store);
+  }
+  return store;
 }
 
-export function discoverTab(): DiscoverSortTab {
-  return _tab();
-}
+function createDiscoverStore(sourceId: string) {
+  const source = getSource(sourceId);
+  const browseTabs: readonly BrowseTab[] = source?.browseTabs?.length ? source.browseTabs : ["popular"];
+  const searchOrders: readonly SearchOrder[] = source?.searchOrders ?? [];
+  const tab = signal<BrowseTab>(browseTabs[0]);
+  const order = signal<SearchOrder>(searchOrders[0] ?? "latest");
+  const draft = signal("");
+  // Editing the search box must not change which query owns the pagination cursor.
+  const query = signal("");
+  const items = signal<MediaItem[]>([]);
+  const cursor = signal<string | undefined>(undefined);
+  const status = signal<"idle" | "loading" | "ready" | "error">("idle");
+  const error = signal<string | null>(null);
+  const scrollY = signal(0);
+  let runId = 0;
+  let failedCursor: string | undefined;
 
-export function discoverQuery(): string {
-  return _query();
-}
-
-export function discoverItems(): MediaItem[] {
-  return _items();
-}
-
-export function discoverLoading(): boolean {
-  return _loading();
-}
-
-export function discoverError(): string | null {
-  return _error();
-}
-
-export function discoverHasNext(): boolean {
-  return _hasNext();
-}
-
-export function discoverNextCursor(): string | undefined {
-  return _nextCursor();
-}
-
-export function discoverHasFetched(): boolean {
-  return _hasFetched();
-}
-
-export function discoverScrollY(): number {
-  return _scrollY();
-}
-
-export function setDiscoverQuery(value: string): void {
-  _query.set(value);
-}
-
-export function setDiscoverScrollY(y: number): void {
-  _scrollY.set(Math.max(0, y));
-}
-
-export function setDiscoverKind(next: MediaKindFilter): void {
-  if (_kind() === next) return;
-  runId++;
-  batch(() => {
-    _kind.set(next);
-    _selectedSourceId.set(null);
-    _items.set([]);
-    _error.set(null);
-    _hasNext.set(false);
-    _nextCursor.set(undefined);
-    _hasFetched.set(false);
-    _loading.set(false);
-    _scrollY.set(0);
-  });
-}
-
-export function selectDiscoverSource(sourceId: string): void {
-  if (_selectedSourceId() === sourceId && _items().length > 0) return;
-  batch(() => {
-    _selectedSourceId.set(sourceId);
-    _items.set([]);
-    _error.set(null);
-    _hasNext.set(false);
-    _nextCursor.set(undefined);
-    _scrollY.set(0);
-  });
-  void fetchDiscoverList();
-}
-
-export function setDiscoverTab(next: DiscoverSortTab): void {
-  if (_tab() === next && _items().length > 0) return;
-  batch(() => {
-    _tab.set(next);
-    _items.set([]);
-    _error.set(null);
-    _hasNext.set(false);
-    _nextCursor.set(undefined);
-    _scrollY.set(0);
-  });
-  void fetchDiscoverList();
-}
-
-export async function fetchDiscoverList(cursor?: string): Promise<void> {
-  const source = activeDiscoverSource();
-  if (!source) {
-    batch(() => {
-      _items.set([]);
-      _hasNext.set(false);
-      _nextCursor.set(undefined);
-    });
-    return;
+  function clearResults() {
+    items.set([]);
+    cursor.set(undefined);
+    scrollY.set(0);
+    error.set(null);
+    failedCursor = undefined;
   }
 
-  const kind = _kind();
-  const targetKind = kind === "all" ? source.kinds[0] : kind;
-  const currentRun = ++runId;
-  batch(() => {
-    if (!cursor) {
-      _items.set([]);
-      _hasNext.set(false);
-      _nextCursor.set(undefined);
-      _scrollY.set(0);
-    }
-    _loading.set(true);
-    _error.set(null);
-    _hasFetched.set(true);
-  });
+  function activeOrder(): SearchOrder | undefined {
+    return searchOrders.find((entry) => entry === order());
+  }
 
-  try {
-    const q = _query().trim();
-    const result = q
-      ? await source.search(targetKind, q, cursor)
-      : await source.discover(targetKind, _tab(), cursor);
-    if (currentRun !== runId) return;
+  async function load(q: string, section: BrowseTab, page?: string, requestedOrder?: SearchOrder): Promise<void> {
+    const source = getSource(sourceId);
+    if (!source) return;
+    const selectedOrder = q
+      ? searchOrders.find((entry) => entry === (requestedOrder ?? order()))
+      : undefined;
+    const currentRun = ++runId;
     batch(() => {
-      _items.set(cursor ? [..._items(), ...result.items] : result.items);
-      _hasNext.set(result.hasNext);
-      _nextCursor.set(result.nextCursor);
+      if (q !== query() || section !== tab() || (q && selectedOrder !== order())) clearResults();
+      query.set(q);
+      tab.set(section);
+      if (selectedOrder) order.set(selectedOrder);
+      status.set("loading");
+      error.set(null);
     });
-  } catch (err) {
-    if (currentRun !== runId) return;
-    _error.set(err instanceof Error ? err.message : String(err));
-  } finally {
-    if (currentRun === runId) {
-      _loading.set(false);
+    try {
+      const result = q
+        ? await source.search(source.kinds[0], q, page, selectedOrder)
+        : await source.discover(source.kinds[0], section, page);
+      if (currentRun !== runId) return;
+      batch(() => {
+        items.set(page ? [...items(), ...result.items] : result.items);
+        cursor.set(result.hasNext ? result.nextCursor : undefined);
+        if (!page) scrollY.set(0);
+        status.set("ready");
+      });
+    } catch (err) {
+      if (currentRun !== runId) return;
+      failedCursor = page;
+      batch(() => {
+        error.set(err instanceof Error ? err.message : String(err));
+        status.set("error");
+      });
     }
   }
+
+  return {
+    draft: () => draft(),
+    setDraft: (text: string) => draft.set(text),
+    items: () => items(),
+    browseTabs: () => browseTabs,
+    searchOrders: () => searchOrders,
+    browseTab: () => tab(),
+    searching: () => query() !== "",
+    order: () => activeOrder(),
+    scrollY: () => scrollY(),
+    setScrollY: (y: number) => scrollY.set(Math.max(0, y)),
+    loading: () => status() === "idle" || status() === "loading",
+    error: () => error(),
+    hasNext: () => cursor() !== undefined,
+    async activate() {
+      if (status() !== "idle") return;
+      const q = query();
+      const section = tab();
+      // Read dependencies in the page effect, but publish loading outside that effect.
+      await Promise.resolve();
+      if (status() === "idle") {
+        return load(q, section);
+      }
+    },
+    submit() {
+      const q = draft().trim();
+      if (!q) {
+        draft.set("");
+        return load("", tab());
+      }
+      if (status() === "loading" && query() === q && activeOrder() === order()) return;
+      return load(q, tab());
+    },
+    selectTab(next: BrowseTab) {
+      if (query() || !browseTabs.includes(next)) return;
+      if (tab() === next && status() !== "idle") return;
+      draft.set("");
+      return load("", next);
+    },
+    selectOrder(next: SearchOrder) {
+      if (!query() || !searchOrders.includes(next) || order() === next) return;
+      return load(query(), tab(), undefined, next);
+    },
+    endSearch() {
+      if (!query()) return;
+      draft.set("");
+      return load("", tab());
+    },
+    loadMore() {
+      if (status() === "ready" && cursor() !== undefined) return load(query(), tab(), cursor());
+    },
+    retry() {
+      if (status() === "error") return load(query(), tab(), failedCursor);
+    },
+    invalidateSearch() {
+      if (!query()) return;
+      runId++;
+      batch(() => {
+        clearResults();
+        status.set("idle");
+      });
+    },
+  };
 }
 
+/** Keep the submitted query; each section refetches when it becomes visible. */
+export function invalidatePixivSearch(): void {
+  stores.get("pixiv")?.invalidateSearch();
+  stores.get("pixiv-novel")?.invalidateSearch();
+}
+
+/** Test fixtures reset the session before mounting their shell. */
 export function resetDiscoverStore(): void {
-  runId++;
-  batch(() => {
-    _kind.set("all");
-    _selectedSourceId.set(null);
-    _tab.set("popular");
-    _query.set("");
-    _items.set([]);
-    _loading.set(false);
-    _error.set(null);
-    _hasNext.set(false);
-    _nextCursor.set(undefined);
-    _hasFetched.set(false);
-    _scrollY.set(0);
-  });
+  stores.clear();
 }

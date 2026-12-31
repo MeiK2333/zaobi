@@ -294,9 +294,11 @@ export function createManhuaguiSource(transport: HttpTransport = nativeHttpTrans
     name: "漫画柜",
     kinds: ["manga"] as readonly MediaKind[],
     defaultReferer: `${SITE_BASE}/`,
+    browseTabs: ["daily", "weekly"],
+    searchOrders: ["latest", "popular"],
 
     async discover(_kind, tab) {
-      const url = tab === "latest" ? `${SITE_BASE}/rank/week.html` : `${SITE_BASE}/rank/`;
+      const url = tab === "weekly" ? `${SITE_BASE}/rank/week.html` : `${SITE_BASE}/rank/`;
       const html = await fetchHtml(url);
       return {
         items: parseManhuaguiRankHtml(html),
@@ -304,13 +306,11 @@ export function createManhuaguiSource(transport: HttpTransport = nativeHttpTrans
       };
     },
 
-    async search(_kind, query, cursor) {
+    async search(_kind, query, cursor, order) {
       const page = cursor ? Number.parseInt(cursor, 10) || 1 : 1;
       const encoded = encodeURIComponent(query.trim());
-      const url =
-        page > 1
-          ? `${SITE_BASE}/s/${encoded}_p${page}.html`
-          : `${SITE_BASE}/s/${encoded}.html`;
+      const sort = order === "popular" ? "_o1" : "";
+      const url = `${SITE_BASE}/s/${encoded}${sort}${page > 1 ? `_p${page}` : ""}.html`;
       const html = await fetchHtml(url);
       const items = parseManhuaguiSearchHtml(html);
       const hasNext = html.includes(`_p${page + 1}.html`);

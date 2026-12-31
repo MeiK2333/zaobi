@@ -4,6 +4,7 @@ import { t } from "../../core/i18n";
 import { readerSettings, recordReadHistory, updateReaderSettings } from "../../core/store";
 import type { Chapter, MediaItem, NovelBlock, NovelTheme } from "../../core/types";
 import { getSource } from "../../sources/registry";
+import { NOVEL_CONTENT_EMPTY } from "../../sources/types";
 import { Button, Dialog, Empty, Separator, Sheet, Spinner, Toggle, ToggleGroup } from "../../ui";
 
 export interface NovelReaderProps {
@@ -26,6 +27,9 @@ export function NovelReader(props: NovelReaderProps) {
 
   const currentChapter = computed(() => props.chapters[chapterIndex()]);
   const settings = computed(() => readerSettings());
+  const errorText = computed(() =>
+    error() === NOVEL_CONTENT_EMPTY ? t("reader.novel.contentUnavailable") : (error() ?? ""),
+  );
 
   const surfaceClass = computed(() => {
     switch (settings().novelTheme) {
@@ -145,7 +149,7 @@ export function NovelReader(props: NovelReaderProps) {
         <Empty
           icon="alert-circle"
           title={t("reader.loadFailed")}
-          description={error()!}
+              description={errorText()}
           action={
             <Button variant="outline" onPress={() => void loadChapter(chapterIndex())}>
               {t("startup.action.retry")}
