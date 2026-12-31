@@ -1,8 +1,9 @@
 import { computed, Scroll, signal, View } from "nsh";
+import { downloadedMediaIdSet } from "../core/downloads";
 import { t } from "../core/i18n";
 import { clearReadHistory, historyEntries, removeHistoryEntry } from "../core/store";
 import type { MediaItem, ReadHistoryEntry } from "../core/types";
-import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface } from "../ui";
+import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface, Toggle } from "../ui";
 import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
 
 export interface HistoryPageProps {
@@ -23,8 +24,16 @@ function formatProgress(entry: ReadHistoryEntry): string {
 
 export function HistoryPage(props: HistoryPageProps) {
   const filter = signal(allWorks);
-  const filtered = computed(() => filterCollection(historyEntries(), filter()));
-  const filtering = () => filter().siteId !== "all" || filter().kind !== "all";
+  const onlyDownloaded = signal(false);
+  const downloadedIds = computed(() => downloadedMediaIdSet());
+  const filtered = computed(() => {
+    const base = filterCollection(historyEntries(), filter());
+    if (!onlyDownloaded()) return base;
+    const set = downloadedIds();
+    return base.filter((entry) => set.has(entry.mediaId));
+  });
+  const filtering = () =>
+    filter().siteId !== "all" || filter().kind !== "all" || onlyDownloaded();
   const clearDialogOpen = signal(false);
   const clearingAll = signal(false);
   const pendingRemove = signal<MediaItem | null>(null);
@@ -57,7 +66,15 @@ export function HistoryPage(props: HistoryPageProps) {
     <Scroll class="flex-1 w-full bg-background">
       <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
         <View class="flex-row flex-wrap items-center justify-between gap-3">
-          <CollectionFilters value={filter()} onChange={(next) => filter.set(next)} testIDPrefix="history-filter" />
+          <View class="flex-row flex-wrap items-center gap-3">
+            <CollectionFilters value={filter()} onChange={(next) => filter.set(next)} testIDPrefix="history-filter" />
+            <Toggle
+              testID="history-filter-downloaded"
+              label={t("library.onlyDownloaded")}
+              pressed={onlyDownloaded()}
+              onChange={({ pressed }) => onlyDownloaded.set(pressed)}
+            />
+          </View>
           {!filtering() && historyEntries().length > 0 ? (
             <Button
               testID="history-clear-all"
@@ -77,7 +94,15 @@ export function HistoryPage(props: HistoryPageProps) {
             title={filtering() ? t("site.noMatches") : t("history.emptyTitle")}
             description={filtering() ? undefined : t("history.emptyDescription")}
             action={filtering() ? (
-              <Button variant="outline" onPress={() => filter.set(allWorks)}>{t("site.reset")}</Button>
+              <Button
+                variant="outline"
+                onPress={() => {
+                  filter.set(allWorks);
+                  onlyDownloaded.set(false);
+                }}
+              >
+                {t("site.reset")}
+              </Button>
             ) : (
               <Button testID="history-go-discover" variant="outline" onPress={props.onGoDiscover}>
                 {t("library.goDiscover")}
@@ -99,6 +124,9 @@ export function HistoryPage(props: HistoryPageProps) {
                     subtitle={formatProgress(entry) || item.sourceId}
                     trailing={
                       <View class="flex-row items-center gap-2">
+                        {downloadedIds().has(item.id) ? (
+                          <Badge label={t("detail.downloaded")} tone="success" />
+                        ) : null}
                         <Badge label={t(`media.${item.kind}`)} tone="neutral" />
                         <Button
                           testID={`history-remove-${item.id}`}

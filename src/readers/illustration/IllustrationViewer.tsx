@@ -1,6 +1,7 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
 import { CachedImage } from "../../components/CachedImage";
 import { saveCachedImage, type ResolvedImage } from "../../core/bridge";
+import { applyOfflineIllustrationOverrides } from "../../core/downloads";
 import { t } from "../../core/i18n";
 import { isMediaInLibrary, recordReadHistory, toggleLibraryItem } from "../../core/store";
 import type { ImageAsset, MediaItem, NamedRef } from "../../core/types";
@@ -16,6 +17,7 @@ export interface IllustrationViewerProps {
 }
 
 export function IllustrationViewer(props: IllustrationViewerProps) {
+  const resolvedImages = signal<ImageAsset[]>(props.images);
   const index = signal(props.initialIndex ?? 0);
   const useOriginal = signal(false);
   const zoomScale = signal(1);
@@ -23,7 +25,11 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
   const currentResolved = signal<ResolvedImage | null>(null);
   const notice = signal<string | null>(null);
 
-  const currentAsset = computed(() => props.images[index()]);
+  void applyOfflineIllustrationOverrides(props.item.id, props.images)
+    .then((next) => resolvedImages.set(next))
+    .catch(() => undefined);
+
+  const currentAsset = computed(() => resolvedImages()[index()]);
   const activeUrl = computed(() => {
     const asset = currentAsset();
     if (!asset) return "";
@@ -33,7 +39,7 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
   const saved = () => isMediaInLibrary(props.item.id);
 
   function goTo(nextIdx: number) {
-    if (nextIdx < 0 || nextIdx >= props.images.length) return;
+    if (nextIdx < 0 || nextIdx >= resolvedImages().length) return;
     index.set(nextIdx);
     zoomScale.set(1);
     liveZoom.set(1);
@@ -80,7 +86,7 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
             {props.item.title}
           </Text>
           <Text testID="illustration-counter" class="text-xs text-muted-foreground tabular-nums">
-            {`${index() + 1} / ${Math.max(1, props.images.length)}`}
+            {`${index() + 1} / ${Math.max(1, resolvedImages().length)}`}
           </Text>
         </View>
 
@@ -185,7 +191,7 @@ export function IllustrationViewer(props: IllustrationViewerProps) {
             testID="illustration-next"
             variant="outline"
             size="sm"
-            disabled={isZoomed() || index() >= props.images.length - 1}
+            disabled={isZoomed() || index() >= resolvedImages().length - 1}
             onPress={() => goTo(index() + 1)}
           >
             {t("reader.nextPage")}

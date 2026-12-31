@@ -179,6 +179,11 @@ function mapDownloadRow(row: DownloadTaskRow): DownloadTask {
     localDir: row.localDir ?? undefined,
     errorMsg: row.errorMsg ?? undefined,
     updatedAt: row.updatedAt,
+    chapterId: row.chapterId ?? undefined,
+    chapterExternalId: row.chapterExternalId ?? undefined,
+    chapterIndex: row.chapterIndex ?? 0,
+    byteSize: row.byteSize ?? 0,
+    payloadJson: row.payloadJson ?? undefined,
   };
 }
 
@@ -336,9 +341,41 @@ export async function removeDownloadTask(id: string): Promise<void> {
   _downloads.update((list) => list.filter((task) => task.id !== id));
 }
 
+function downloadListUnchanged(prev: readonly DownloadTask[], next: readonly DownloadTask[]): boolean {
+  if (prev.length !== next.length) return false;
+  for (let i = 0; i < prev.length; i++) {
+    const a = prev[i];
+    const b = next[i];
+    if (
+      a.id !== b.id ||
+      a.status !== b.status ||
+      a.progress !== b.progress ||
+      a.total !== b.total ||
+      a.byteSize !== b.byteSize ||
+      a.updatedAt !== b.updatedAt ||
+      a.errorMsg !== b.errorMsg
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export async function refreshDownloadTasks(): Promise<void> {
   const rows = await Downloads.list();
-  _downloads.set(rows.map(mapDownloadRow));
+  const mapped = rows.map(mapDownloadRow);
+  if (!downloadListUnchanged(_downloads(), mapped)) {
+    _downloads.set(mapped);
+  }
+}
+
+export async function getCachedMediaItem(mediaId: string): Promise<MediaItem | undefined> {
+  const inLib = _library().find((e) => e.mediaId === mediaId)?.item;
+  if (inLib) return inLib;
+  const inHist = _history().find((e) => e.mediaId === mediaId)?.item;
+  if (inHist) return inHist;
+  const raw = await Db.getMedia(mediaId);
+  return parseMediaJson(raw);
 }
 
 export async function exportBackupJson(): Promise<string> {

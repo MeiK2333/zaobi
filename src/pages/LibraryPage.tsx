@@ -1,19 +1,30 @@
 import { computed, Scroll, signal, View } from "nsh";
+import { activeDownloadCount, downloadedMediaIdSet } from "../core/downloads";
 import { t } from "../core/i18n";
 import { libraryEntries, toggleLibraryItem } from "../core/store";
 import type { MediaItem } from "../core/types";
-import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface } from "../ui";
+import { Badge, Button, Dialog, Empty, ListItem, Separator, Surface, Toggle } from "../ui";
 import { allWorks, CollectionFilters, filterCollection } from "../components/CollectionFilters";
 
 export interface LibraryPageProps {
   onGoDiscover: () => void;
   onSelectMedia?: (item: MediaItem) => void;
+  onOpenDownloads?: () => void;
 }
 
 export function LibraryPage(props: LibraryPageProps) {
   const filter = signal(allWorks);
-  const filtered = computed(() => filterCollection(libraryEntries(), filter()));
-  const filtering = () => filter().siteId !== "all" || filter().kind !== "all";
+  const onlyDownloaded = signal(false);
+  const downloadedIds = computed(() => downloadedMediaIdSet());
+  const activeCount = computed(() => activeDownloadCount());
+  const filtered = computed(() => {
+    const base = filterCollection(libraryEntries(), filter());
+    if (!onlyDownloaded()) return base;
+    const set = downloadedIds();
+    return base.filter((entry) => set.has(entry.mediaId));
+  });
+  const filtering = () =>
+    filter().siteId !== "all" || filter().kind !== "all" || onlyDownloaded();
   const pendingRemove = signal<MediaItem | null>(null);
   const removing = signal(false);
 
@@ -32,7 +43,30 @@ export function LibraryPage(props: LibraryPageProps) {
   return (
     <Scroll class="flex-1 w-full bg-background">
       <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
-        <CollectionFilters value={filter()} onChange={(next) => filter.set(next)} testIDPrefix="library-filter" />
+        <View class="flex-row flex-wrap items-center justify-between gap-3">
+          <View class="flex-row flex-wrap items-center gap-3">
+            <CollectionFilters value={filter()} onChange={(next) => filter.set(next)} testIDPrefix="library-filter" />
+            <Toggle
+              testID="library-filter-downloaded"
+              label={t("library.onlyDownloaded")}
+              pressed={onlyDownloaded()}
+              onChange={({ pressed }) => onlyDownloaded.set(pressed)}
+            />
+          </View>
+          {props.onOpenDownloads ? (
+            <Button
+              testID="library-open-downloads"
+              variant={activeCount() > 0 ? "primary" : "outline"}
+              size="sm"
+              leadingIcon="download"
+              onPress={props.onOpenDownloads}
+            >
+              {activeCount() > 0
+                ? t("library.downloadsActive", { count: activeCount() })
+                : t("library.downloadsButton")}
+            </Button>
+          ) : null}
+        </View>
 
         {filtered().length === 0 ? (
           <Empty
@@ -40,7 +74,15 @@ export function LibraryPage(props: LibraryPageProps) {
             title={filtering() ? t("site.noMatches") : t("library.emptyTitle")}
             description={filtering() ? undefined : t("library.emptyDescription")}
             action={filtering() ? (
-              <Button variant="outline" onPress={() => filter.set(allWorks)}>{t("site.reset")}</Button>
+              <Button
+                variant="outline"
+                onPress={() => {
+                  filter.set(allWorks);
+                  onlyDownloaded.set(false);
+                }}
+              >
+                {t("site.reset")}
+              </Button>
             ) : (
               <Button testID="library-go-discover" variant="outline" onPress={props.onGoDiscover}>
                 {t("library.goDiscover")}
@@ -62,6 +104,9 @@ export function LibraryPage(props: LibraryPageProps) {
                     subtitle={item.authors.map((a) => a.name).join(" / ") || item.sourceId}
                     trailing={
                       <View class="flex-row items-center gap-2">
+                        {downloadedIds().has(item.id) ? (
+                          <Badge label={t("detail.downloaded")} tone="success" />
+                        ) : null}
                         <Badge label={t(`media.${item.kind}`)} tone="neutral" />
                         <Button
                           testID={`library-remove-${item.id}`}

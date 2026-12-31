@@ -93,6 +93,52 @@ export interface DownloadTask {
   localDir?: string;
   errorMsg?: string;
   updatedAt: number;
+  chapterId?: string;
+  chapterExternalId?: string;
+  chapterIndex: number;
+  byteSize: number;
+  payloadJson?: string;
+}
+
+export interface DetailSnapshot {
+  mediaId: string;
+  item?: MediaItem;
+  chapters?: Chapter[];
+  images?: ImageAsset[];
+  updatedAt: number;
+}
+
+export interface OfflineImageEntry {
+  fileName: string;
+  fileUrl: string;
+  width: number;
+  height: number;
+  byteSize: number;
+  mimeType: string;
+  originalUrl: string;
+}
+
+export interface OfflineImageManifest {
+  kind: string;
+  pages: OfflineImageEntry[];
+}
+
+export interface DownloadedWorkGroup {
+  mediaId: string;
+  kind: MediaKind;
+  title: string;
+  item?: MediaItem;
+  coverUrl?: string;
+  tasks: DownloadTask[];
+  queueTasks: DownloadTask[];
+  completedCount: number;
+  totalCount: number;
+  activeCount: number;
+  pausedCount: number;
+  failedCount: number;
+  currentTask?: DownloadTask;
+  totalBytes: number;
+  latestUpdatedAt: number;
 }
 
 export type MangaReadMode = "webtoon" | "single-ltr" | "single-rtl" | "double";

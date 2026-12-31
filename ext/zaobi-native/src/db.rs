@@ -45,6 +45,25 @@ pub struct HistoryRow {
     pub media_json: Option<String>,
 }
 
+/// Write payload for `Db.saveDetailSnapshot`.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct DetailSnapshotRequest {
+    pub media_id: String,
+    pub item_json: String,
+    pub chapters_json: Option<String>,
+    pub images_json: Option<String>,
+}
+
+/// Row returned by `Db.getDetailSnapshot`.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct DetailSnapshotRow {
+    pub media_id: String,
+    pub item_json: Option<String>,
+    pub chapters_json: Option<String>,
+    pub images_json: Option<String>,
+    pub updated_at: f64,
+}
+
 /// Row returned by `Downloads.list` and `Downloads.enqueue`.
 #[derive(Debug, Clone, PartialEq, JsObject)]
 pub struct DownloadTaskRow {
@@ -58,6 +77,11 @@ pub struct DownloadTaskRow {
     pub local_dir: Option<String>,
     pub error_msg: Option<String>,
     pub updated_at: f64,
+    pub chapter_id: Option<String>,
+    pub chapter_external_id: Option<String>,
+    pub chapter_index: u32,
+    pub byte_size: f64,
+    pub payload_json: Option<String>,
 }
 
 /// Summary returned by `Db.importBackupJson`.
@@ -193,16 +217,28 @@ impl Database {
              );
 
              CREATE TABLE IF NOT EXISTS download_tasks (
-               id           TEXT PRIMARY KEY,
-               media_id     TEXT NOT NULL,
-               kind         TEXT NOT NULL,
-               title        TEXT NOT NULL DEFAULT '',
-               status       TEXT NOT NULL,
-               progress     INTEGER NOT NULL DEFAULT 0,
-               total        INTEGER NOT NULL DEFAULT 0,
-               local_dir    TEXT,
-               error_msg    TEXT,
-               updated_at   INTEGER NOT NULL
+               id                  TEXT PRIMARY KEY,
+               media_id            TEXT NOT NULL,
+               kind                TEXT NOT NULL,
+               title               TEXT NOT NULL DEFAULT '',
+               status              TEXT NOT NULL,
+               progress            INTEGER NOT NULL DEFAULT 0,
+               total               INTEGER NOT NULL DEFAULT 0,
+               local_dir           TEXT,
+               error_msg           TEXT,
+               updated_at          INTEGER NOT NULL,
+               chapter_id          TEXT,
+               chapter_external_id TEXT,
+               chapter_index       INTEGER NOT NULL DEFAULT 0,
+               byte_size           INTEGER NOT NULL DEFAULT 0,
+               payload_json        TEXT
+             );
+
+             CREATE TABLE IF NOT EXISTS media_snapshots (
+               media_id      TEXT PRIMARY KEY,
+               chapters_json TEXT,
+               images_json   TEXT,
+               updated_at    INTEGER NOT NULL
              );
 
              CREATE TABLE IF NOT EXISTS kv_settings (
@@ -212,6 +248,38 @@ impl Database {
              );",
         )
         .map_err(|error| NativeError::Unexpected(format!("init sqlite schema: {error}")))?;
+
+        // Migrate existing databases created before download metadata columns existed.
+        for (column, col_type) in [
+            ("chapter_id", "TEXT"),
+            ("chapter_external_id", "TEXT"),
+            ("chapter_index", "INTEGER NOT NULL DEFAULT 0"),
+            ("byte_size", "INTEGER NOT NULL DEFAULT 0"),
+            ("payload_json", "TEXT"),
+        ] {
+            let mut stmt = conn
+                .prepare("PRAGMA table_info(download_tasks)")
+                .map_err(db_err)?;
+            let exists = stmt
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(db_err)?
+                .filter_map(std::result::Result::ok)
+                .any(|name| name == column);
+            if !exists {
+                conn.execute(
+                    &format!("ALTER TABLE download_tasks ADD COLUMN {column} {col_type}"),
+                    [],
+                )
+                .map_err(db_err)?;
+            }
+        }
+
+        // On cold start, any previously active/queued tasks stay paused until resumed by the user.
+        conn.execute(
+            "UPDATE download_tasks SET status = 'paused' WHERE status IN ('queued', 'downloading')",
+            [],
+        )
+        .map_err(db_err)?;
 
         Ok(Self {
             conn: Mutex::new(conn),
@@ -251,6 +319,51 @@ impl Database {
         )
         .map_err(db_err)?;
         Ok(())
+    }
+
+    pub(crate) fn save_detail_snapshot(&self, req: DetailSnapshotRequest) -> Result<()> {
+        if req.media_id.trim().is_empty() {
+            return Err(NativeError::InvalidInput {
+                field: "mediaId",
+                reason: "must not be empty".into(),
+            });
+        }
+        self.upsert_media(&req.item_json)?;
+        let now = now_ms();
+        let conn = self.lock()?;
+        conn.execute(
+            "INSERT INTO media_snapshots (media_id, chapters_json, images_json, updated_at)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(media_id) DO UPDATE SET
+               chapters_json = COALESCE(excluded.chapters_json, media_snapshots.chapters_json),
+               images_json = COALESCE(excluded.images_json, media_snapshots.images_json),
+               updated_at = excluded.updated_at",
+            params![req.media_id, req.chapters_json, req.images_json, now],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub(crate) fn get_detail_snapshot(&self, media_id: &str) -> Result<Option<DetailSnapshotRow>> {
+        let conn = self.lock()?;
+        conn.query_row(
+            "SELECT s.media_id, m.meta_json, s.chapters_json, s.images_json, s.updated_at
+             FROM media_snapshots s
+             LEFT JOIN media_items m ON m.id = s.media_id
+             WHERE s.media_id = ?1",
+            params![media_id],
+            |row| {
+                Ok(DetailSnapshotRow {
+                    media_id: row.get(0)?,
+                    item_json: row.get(1)?,
+                    chapters_json: row.get(2)?,
+                    images_json: row.get(3)?,
+                    updated_at: row.get::<_, i64>(4)? as f64,
+                })
+            },
+        )
+        .optional()
+        .map_err(db_err)
     }
 
     pub(crate) fn get_media(&self, id: &str) -> Result<Option<String>> {
@@ -482,8 +595,11 @@ impl Database {
     pub(crate) fn upsert_download_task(&self, task: &DownloadTaskRow) -> Result<()> {
         let conn = self.lock()?;
         conn.execute(
-            "INSERT INTO download_tasks (id, media_id, kind, title, status, progress, total, local_dir, error_msg, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+            "INSERT INTO download_tasks (
+               id, media_id, kind, title, status, progress, total, local_dir, error_msg,
+               updated_at, chapter_id, chapter_external_id, chapter_index, byte_size, payload_json
+             )
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
              ON CONFLICT(id) DO UPDATE SET
                media_id = excluded.media_id,
                kind = excluded.kind,
@@ -491,9 +607,14 @@ impl Database {
                status = excluded.status,
                progress = excluded.progress,
                total = excluded.total,
-               local_dir = excluded.local_dir,
+               local_dir = COALESCE(excluded.local_dir, download_tasks.local_dir),
                error_msg = excluded.error_msg,
-               updated_at = excluded.updated_at",
+               updated_at = excluded.updated_at,
+               chapter_id = COALESCE(excluded.chapter_id, download_tasks.chapter_id),
+               chapter_external_id = COALESCE(excluded.chapter_external_id, download_tasks.chapter_external_id),
+               chapter_index = excluded.chapter_index,
+               byte_size = excluded.byte_size,
+               payload_json = COALESCE(excluded.payload_json, download_tasks.payload_json)",
             params![
                 task.id,
                 task.media_id,
@@ -504,7 +625,12 @@ impl Database {
                 task.total as i64,
                 task.local_dir,
                 task.error_msg,
-                task.updated_at as i64
+                task.updated_at as i64,
+                task.chapter_id,
+                task.chapter_external_id,
+                task.chapter_index as i64,
+                task.byte_size.max(0.0) as i64,
+                task.payload_json,
             ],
         )
         .map_err(db_err)?;
@@ -531,10 +657,48 @@ impl Database {
         Ok(())
     }
 
+    pub(crate) fn update_download_completion(
+        &self,
+        id: &str,
+        status: &str,
+        progress: u32,
+        total: u32,
+        local_dir: Option<&str>,
+        byte_size: u64,
+        error_msg: Option<&str>,
+    ) -> Result<()> {
+        let now = now_ms();
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE download_tasks
+             SET status = ?2,
+                 progress = ?3,
+                 total = ?4,
+                 local_dir = COALESCE(?5, local_dir),
+                 byte_size = ?6,
+                 error_msg = ?7,
+                 updated_at = ?8
+             WHERE id = ?1",
+            params![
+                id,
+                status,
+                progress as i64,
+                total as i64,
+                local_dir,
+                byte_size as i64,
+                error_msg,
+                now
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
     pub(crate) fn get_download_task(&self, id: &str) -> Result<Option<DownloadTaskRow>> {
         let conn = self.lock()?;
         conn.query_row(
-            "SELECT id, media_id, kind, title, status, progress, total, local_dir, error_msg, updated_at
+            "SELECT id, media_id, kind, title, status, progress, total, local_dir, error_msg,
+                    updated_at, chapter_id, chapter_external_id, chapter_index, byte_size, payload_json
              FROM download_tasks WHERE id = ?1",
             params![id],
             map_download_row,
@@ -547,7 +711,8 @@ impl Database {
         let conn = self.lock()?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, media_id, kind, title, status, progress, total, local_dir, error_msg, updated_at
+                "SELECT id, media_id, kind, title, status, progress, total, local_dir, error_msg,
+                        updated_at, chapter_id, chapter_external_id, chapter_index, byte_size, payload_json
                  FROM download_tasks
                  ORDER BY updated_at DESC",
             )
@@ -560,9 +725,96 @@ impl Database {
         Ok(out)
     }
 
+    pub(crate) fn list_download_tasks_by_media(&self, media_id: &str) -> Result<Vec<DownloadTaskRow>> {
+        let conn = self.lock()?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, media_id, kind, title, status, progress, total, local_dir, error_msg,
+                        updated_at, chapter_id, chapter_external_id, chapter_index, byte_size, payload_json
+                 FROM download_tasks
+                 WHERE media_id = ?1
+                 ORDER BY chapter_index ASC, updated_at DESC",
+            )
+            .map_err(db_err)?;
+        let mapped = stmt
+            .query_map(params![media_id], map_download_row)
+            .map_err(db_err)?;
+        let mut out = Vec::new();
+        for row in mapped {
+            out.push(row.map_err(db_err)?);
+        }
+        Ok(out)
+    }
+
+    pub(crate) fn pause_all_active_downloads(&self) -> Result<()> {
+        let now = now_ms();
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE download_tasks
+             SET status = 'paused', updated_at = ?1
+             WHERE status IN ('queued', 'downloading')",
+            params![now],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub(crate) fn resume_download_task(&self, id: &str) -> Result<()> {
+        let now = now_ms();
+        let conn = self.lock()?;
+        conn.execute(
+            "UPDATE download_tasks
+             SET status = 'queued', error_msg = NULL, updated_at = ?2
+             WHERE id = ?1 AND status IN ('paused', 'failed')",
+            params![id, now],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub(crate) fn resume_all_downloads(&self, include_failed: bool) -> Result<()> {
+        let now = now_ms();
+        let conn = self.lock()?;
+        if include_failed {
+            conn.execute(
+                "UPDATE download_tasks
+                 SET status = 'queued', error_msg = NULL, updated_at = ?1
+                 WHERE status IN ('paused', 'failed')",
+                params![now],
+            )
+            .map_err(db_err)?;
+        } else {
+            conn.execute(
+                "UPDATE download_tasks
+                 SET status = 'queued', error_msg = NULL, updated_at = ?1
+                 WHERE status = 'paused'",
+                params![now],
+            )
+            .map_err(db_err)?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn delete_download_task(&self, id: &str) -> Result<()> {
         let conn = self.lock()?;
         conn.execute("DELETE FROM download_tasks WHERE id = ?1", params![id])
+            .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub(crate) fn delete_download_tasks_by_media(&self, media_id: &str) -> Result<()> {
+        let conn = self.lock()?;
+        conn.execute(
+            "DELETE FROM download_tasks WHERE media_id = ?1",
+            params![media_id],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub(crate) fn clear_download_tasks(&self) -> Result<()> {
+        let conn = self.lock()?;
+        conn.execute("DELETE FROM download_tasks", [])
             .map_err(db_err)?;
         Ok(())
     }
@@ -866,6 +1118,11 @@ fn map_download_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<DownloadTaskRow
         local_dir: row.get(7)?,
         error_msg: row.get(8)?,
         updated_at: row.get::<_, i64>(9)? as f64,
+        chapter_id: row.get(10)?,
+        chapter_external_id: row.get(11)?,
+        chapter_index: row.get::<_, i64>(12)?.max(0) as u32,
+        byte_size: row.get::<_, i64>(13)?.max(0) as f64,
+        payload_json: row.get(14)?,
     })
 }
 

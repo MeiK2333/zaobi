@@ -7,7 +7,11 @@ import {
   type ImageCacheStats,
   type NetworkMode,
 } from "../core/bridge";
-import { requestErrorMessage } from "../core/errors";
+import {
+  activeDownloadCount,
+  downloadedMediaIdSet,
+  totalDownloadedBytes,
+} from "../core/downloads";
 import { formatBytes } from "../core/format";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
 import {
@@ -17,20 +21,15 @@ import {
   SITE_CONCURRENCY_LEVELS,
   siteConcurrencyLimit,
   setSiteConcurrencyLimit,
-  downloadTasks,
-  pauseDownloadTask,
   refreshDownloadTasks,
-  removeDownloadTask,
   setImageCacheLimit,
 } from "../core/store";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
-import type { DownloadStatus, DownloadTask } from "../core/types";
 import {
   networkSecurity,
   networkSecurityDescription,
 } from "../components/NetworkStatusBadge";
 import {
-  Badge,
   Button,
   Dialog,
   Icon,
@@ -49,6 +48,7 @@ import {
 export interface SettingsPageProps {
   status: EchStatus;
   onSelectNetworkMode: (mode: NetworkMode) => void;
+  onOpenDownloads?: () => void;
   onOpenGallery: () => void;
   onOpenSpike: () => void;
 }
@@ -64,21 +64,6 @@ function cacheLimitTickLabel(bytes: number): string {
   return formatBytes(bytes).replace(" MB", "M").replace(" GB", "G");
 }
 
-function downloadTone(status: DownloadStatus) {
-  switch (status) {
-    case "completed":
-      return "success" as const;
-    case "failed":
-      return "destructive" as const;
-    case "paused":
-      return "warning" as const;
-    case "downloading":
-      return "primary" as const;
-    default:
-      return "neutral" as const;
-  }
-}
-
 export function SettingsPage(props: SettingsPageProps) {
   const stats = signal<ImageCacheStats | null>(null);
   const clearDialogOpen = signal(false);
@@ -89,8 +74,6 @@ export function SettingsPage(props: SettingsPageProps) {
   const cacheLimitDraftIndex = signal(1);
   const siteConcurrencySaving = signal(false);
   const siteConcurrencyError = signal<string | null>(null);
-  const pendingRemoveDownload = signal<DownloadTask | null>(null);
-  const removingDownload = signal(false);
   const importDialogOpen = signal(false);
   const importText = signal("");
   const backupNotice = signal<string | null>(null);
@@ -157,18 +140,6 @@ export function SettingsPage(props: SettingsPageProps) {
       siteConcurrencyError.set(t("settings.network.siteConcurrencyError"));
     } finally {
       siteConcurrencySaving.set(false);
-    }
-  }
-
-  async function confirmRemoveDownload() {
-    const target = pendingRemoveDownload();
-    if (!target || removingDownload()) return;
-    removingDownload.set(true);
-    try {
-      await removeDownloadTask(target.id);
-      pendingRemoveDownload.set(null);
-    } finally {
-      removingDownload.set(false);
     }
   }
 
@@ -405,61 +376,40 @@ export function SettingsPage(props: SettingsPageProps) {
         </View>
 
         <View class="gap-2">
-          <View class="flex-row items-center justify-between">
-            <Text class="text-xs font-medium text-muted-foreground">
-              {t("settings.section.downloads")}
-            </Text>
-            <Button
-              testID="settings-refresh-downloads"
-              variant="ghost"
-              size="sm"
-              leadingIcon="refresh-cw"
-              onPress={() => void refreshDownloadTasks()}
-            >
-              {t("common.refresh")}
-            </Button>
-          </View>
+          <Text class="text-xs font-medium text-muted-foreground">
+            {t("settings.section.downloads")}
+          </Text>
           <Surface variant="card" class="gap-2">
-            {downloadTasks().length === 0 ? (
-              <Text class="text-sm text-muted-foreground">{t("settings.downloads.empty")}</Text>
-            ) : (
-              downloadTasks().map((task, idx) => (
-                <View class="gap-2">
-                  {idx > 0 ? <Separator /> : null}
-                  <View class="flex-row flex-wrap items-center justify-between gap-2">
-                    <View class="flex-1 min-w-44 gap-1">
-                      <Text class="text-sm font-medium text-foreground line-clamp-1">{task.title}</Text>
-                      <Text class="text-xs text-muted-foreground tabular-nums">
-                        {`${task.progress} / ${task.total}${task.errorMsg ? ` · ${requestErrorMessage(task.errorMsg)}` : ""}`}
-                      </Text>
-                    </View>
-                    <View class="flex-row items-center gap-2">
-                      <Badge
-                        label={t(`settings.downloads.status.${task.status}`)}
-                        tone={downloadTone(task.status)}
-                      />
-                      {task.status === "queued" || task.status === "downloading" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onPress={() => void pauseDownloadTask(task.id)}
-                        >
-                          {t("settings.downloads.pause")}
-                        </Button>
-                      ) : null}
-                      <Button
-                        testID={`settings-download-remove-${task.id}`}
-                        variant="destructive"
-                        size="sm"
-                        onPress={() => pendingRemoveDownload.set(task)}
-                      >
-                        {t("gallery.button.delete")}
-                      </Button>
-                    </View>
-                  </View>
-                </View>
-              ))
-            )}
+            <View class="flex-row flex-wrap items-center justify-between gap-3">
+              <View class="flex-1 min-w-44 gap-0.5">
+                <Text class="text-sm font-medium text-foreground">
+                  {t("settings.downloads.title")}
+                </Text>
+                <Text class="text-xs text-muted-foreground tabular-nums">
+                  {activeDownloadCount() > 0
+                    ? t("settings.downloads.summaryActive", {
+                        works: downloadedMediaIdSet().size,
+                        size: formatBytes(totalDownloadedBytes()),
+                        active: activeDownloadCount(),
+                      })
+                    : t("settings.downloads.summary", {
+                        works: downloadedMediaIdSet().size,
+                        size: formatBytes(totalDownloadedBytes()),
+                      })}
+                </Text>
+              </View>
+              {props.onOpenDownloads ? (
+                <Button
+                  testID="settings-open-downloads"
+                  variant="outline"
+                  size="sm"
+                  leadingIcon="download"
+                  onPress={props.onOpenDownloads}
+                >
+                  {t("settings.downloads.manageAction")}
+                </Button>
+              ) : null}
+            </View>
           </Surface>
         </View>
 
@@ -637,42 +587,6 @@ export function SettingsPage(props: SettingsPageProps) {
               onPress={() => void confirmClearCache()}
             >
               {t("settings.storage.clearConfirm")}
-            </Button>
-          </>
-        }
-      />
-
-      <Dialog
-        role="alertdialog"
-        open={pendingRemoveDownload() !== null}
-        onOpenChange={({ open }) => {
-          if (!open && !removingDownload()) pendingRemoveDownload.set(null);
-        }}
-        title={t("settings.downloads.removeDialogTitle")}
-        description={
-          pendingRemoveDownload()
-            ? t("settings.downloads.removeDialogDescription", {
-                title: pendingRemoveDownload()!.title,
-              })
-            : undefined
-        }
-        footer={
-          <>
-            <Button
-              testID="settings-download-remove-cancel"
-              variant="outline"
-              disabled={removingDownload()}
-              onPress={() => pendingRemoveDownload.set(null)}
-            >
-              {t("common.cancel")}
-            </Button>
-            <Button
-              testID="settings-download-remove-confirm"
-              variant="destructive"
-              loading={removingDownload()}
-              onPress={() => void confirmRemoveDownload()}
-            >
-              {t("settings.downloads.removeConfirm")}
             </Button>
           </>
         }

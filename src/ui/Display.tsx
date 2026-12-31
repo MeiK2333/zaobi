@@ -16,7 +16,7 @@ import {
 import { Button as BaseButton } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Icon, type IconName, type IconSize, type IconTone } from "./Icon";
-import { MOTION } from "./motion";
+import { MOTION, motionDuration } from "./motion";
 
 export type SurfaceVariant = "flat" | "card" | "muted";
 
@@ -275,6 +275,108 @@ function resolveSpinnerColor(tone: IconTone): string {
     default:
       return token("foreground");
   }
+}
+
+export interface ProgressBarProps {
+  /** Normalized progress in `0..1`. Ignored when `indeterminate` is true. */
+  value: number;
+  indeterminate?: boolean;
+  tone?: BadgeTone;
+  accessibilityLabel?: string;
+  testID?: string;
+  class?: string;
+}
+
+function resolveProgressColor(tone: BadgeTone): string {
+  switch (tone) {
+    case "success":
+      return token("success");
+    case "warning":
+      return token("warning");
+    case "destructive":
+      return token("destructive");
+    case "neutral":
+      return token("muted-foreground");
+    default:
+      return token("primary");
+  }
+}
+
+export function ProgressBar(props: ProgressBarProps) {
+  const clamped = () => Math.max(0, Math.min(1, Number.isFinite(props.value) ? props.value : 0));
+  const percent = () => Math.round(clamped() * 100);
+  const progress = createAnimatedValue(clamped());
+  const sweep = createAnimatedValue(0);
+
+  effect(() => {
+    const target = clamped();
+    if (props.indeterminate) return;
+    void progress.timing(target, { duration: motionDuration(MOTION.progress) });
+  });
+
+  effect(() => {
+    if (!props.indeterminate || reduceMotion()) {
+      sweep.set(0.35);
+      return;
+    }
+    sweep.set(0);
+    const anim = Animated.loop(
+      Animated.timing(sweep, {
+        toValue: 1,
+        duration: MOTION.spinnerPeriod * 1.4,
+        easing: "linear",
+      }),
+    );
+    anim.start();
+    cleanup(() => {
+      anim.stop();
+    });
+  });
+
+  return (
+    <Canvas
+      testID={props.testID}
+      class={`w-full h-1.5 ${props.class ?? ""}`}
+      role="progressbar"
+      accessibilityLabel={props.accessibilityLabel}
+      accessibilityValue={props.indeterminate ? undefined : { min: 0, max: 100, now: percent() }}
+      draw={(ctx, { width, height }) => {
+        if (width <= 0 || height <= 0) return;
+        const r = height / 2;
+        const y = height / 2;
+        ctx.lineCap = "round";
+        ctx.lineWidth = height;
+
+        // Track
+        ctx.strokeStyle = token("muted");
+        ctx.beginPath();
+        ctx.moveTo(r, y);
+        ctx.lineTo(Math.max(r, width - r), y);
+        ctx.stroke();
+
+        // Fill
+        ctx.strokeStyle = resolveProgressColor(props.tone ?? "primary");
+        if (props.indeterminate) {
+          const span = Math.max(height * 2, width * 0.3);
+          const travel = Math.max(0, width - span);
+          const startX = Animated.add(Animated.multiply(sweep, travel), r);
+          const endX = Animated.add(startX, Math.max(0, span - height));
+          ctx.beginPath();
+          ctx.moveTo(startX, y);
+          ctx.lineTo(endX, y);
+          ctx.stroke();
+          return;
+        }
+
+        if (clamped() <= 0.005) return;
+        const endX = Animated.add(Animated.multiply(progress, Math.max(0, width - height)), r);
+        ctx.beginPath();
+        ctx.moveTo(r, y);
+        ctx.lineTo(endX, y);
+        ctx.stroke();
+      }}
+    />
+  );
 }
 
 export function Spinner(props: SpinnerProps) {

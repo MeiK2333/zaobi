@@ -3,19 +3,28 @@ import { AdultContentNotice } from "../components/AdultContentNotice";
 import { CachedImage } from "../components/CachedImage";
 import { confirmAdultContent, isAdultContentConfirmed } from "../core/adultContent";
 import { ImageCache } from "../core/bridge";
+import {
+  applyOfflineIllustrationOverrides,
+  getOfflineCoverUrl,
+  illustrationTaskId,
+  loadDetailSnapshot,
+  queueChaptersDownload,
+  queueIllustrationDownload,
+  saveDetailSnapshot,
+  tasksByIdForMedia,
+} from "../core/downloads";
 import { requestErrorCode, requestErrorMessage } from "../core/errors";
 import { t } from "../core/i18n";
 import {
-  enqueueDownloadTask,
   findHistoryForMedia,
   isMediaInLibrary,
   toggleLibraryItem,
 } from "../core/store";
-import type { Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
+import type { Chapter, DownloadStatus, ImageAsset, MediaItem, NamedRef } from "../core/types";
 import { getSource } from "../sources/registry";
 import { rewritePixivImageUrl } from "../sources/pixivImage";
 import { ADULT_CONTENT_CONFIRMATION } from "../sources/types";
-import { Badge, Button, Empty, ListItem, Separator, Spinner, Surface } from "../ui";
+import { Badge, Button, Checkbox, Empty, ListItem, Separator, Spinner, Surface } from "../ui";
 
 export interface DetailPageProps {
   item: MediaItem;
@@ -36,43 +45,130 @@ export interface DetailPageProps {
   onOpenTag: (sourceId: string, tag: NamedRef) => void;
 }
 
+function taskStatusTone(status: DownloadStatus) {
+  switch (status) {
+    case "completed":
+      return "success" as const;
+    case "downloading":
+      return "primary" as const;
+    case "failed":
+      return "destructive" as const;
+    case "paused":
+      return "warning" as const;
+    default:
+      return "neutral" as const;
+  }
+}
+
 export function DetailPage(props: DetailPageProps) {
   const detailItem = signal<MediaItem>(props.item);
+  const offlineCoverUrl = signal<string | null>(null);
   const chapters = signal<Chapter[]>([]);
   const images = signal<ImageAsset[]>([]);
   const loading = signal(true);
+  const refreshing = signal(false);
+  const usingSnapshot = signal(false);
   const error = signal<{ message: string; code?: string } | null>(null);
   const downloadNotice = signal<string | null>(null);
+
+  // Batch multi-select state
+  const selectMode = signal(false);
+  const selectedIds = signal<Set<string>>(new Set());
+  const lastSelectedIdx = signal<number | null>(null);
+
   const source = computed(() => getSource(detailItem().sourceId));
   const adultConfirmationRequired = computed(() => error()?.code === ADULT_CONTENT_CONFIRMATION);
+  const mediaTasks = computed(() => tasksByIdForMedia(detailItem().id));
+
   let runId = 0;
 
   async function loadDetail() {
-    const source = getSource(props.item.sourceId);
-    if (!source) {
+    const current = ++runId;
+    error.set(null);
+
+    // 1. Load offline cover & detail snapshot immediately for instant offline-capable render.
+    let hasSnapshot = false;
+    try {
+      const [cover, snapshot] = await Promise.all([
+        getOfflineCoverUrl(props.item.id),
+        loadDetailSnapshot(props.item.id),
+      ]);
+      if (current !== runId) return;
+      if (cover) offlineCoverUrl.set(cover);
+      if (snapshot) {
+        if (snapshot.item) detailItem.set(snapshot.item);
+        if (snapshot.chapters && snapshot.chapters.length > 0) {
+          chapters.set(snapshot.chapters);
+          hasSnapshot = true;
+        }
+        if (snapshot.images && snapshot.images.length > 0) {
+          const localized = await applyOfflineIllustrationOverrides(props.item.id, snapshot.images);
+          if (current !== runId) return;
+          images.set(localized);
+          hasSnapshot = true;
+        }
+        if (hasSnapshot) {
+          loading.set(false);
+        }
+      }
+    } catch {
+      // Ignore snapshot read failures and continue to network.
+    }
+
+    const activeSource = getSource(props.item.sourceId);
+    if (!activeSource) {
       loading.set(false);
       return;
     }
-    const current = ++runId;
-    loading.set(true);
-    error.set(null);
+
+    if (hasSnapshot) {
+      refreshing.set(true);
+    } else {
+      loading.set(true);
+    }
+
+    // 2. Refresh in background from network; fall back silently to snapshot when offline.
     try {
-      const result = await source.getDetail(props.item.externalId, {
+      const result = await activeSource.getDetail(props.item.externalId, {
         adultContentConfirmed: isAdultContentConfirmed(detailItem().id),
       });
       if (current !== runId) return;
+      const nextChapters = result.chapters ?? [];
+      const rawImages = result.images ?? [];
+      const nextImages =
+        rawImages.length > 0
+          ? await applyOfflineIllustrationOverrides(result.item.id, rawImages)
+          : [];
+      if (current !== runId) return;
+
       detailItem.set(result.item);
-      chapters.set(result.chapters ?? []);
-      images.set(result.images ?? []);
+      chapters.set(nextChapters);
+      images.set(nextImages);
+      usingSnapshot.set(false);
+      error.set(null);
+
+      // Persist latest detail snapshot for future offline visits.
+      void saveDetailSnapshot(
+        result.item,
+        nextChapters.length > 0 ? nextChapters : undefined,
+        rawImages.length > 0 ? rawImages : undefined,
+      ).catch(() => undefined);
     } catch (err) {
       if (current !== runId) return;
       const code = requestErrorCode(err);
-      error.set({
-        message: requestErrorMessage(err),
-        code,
-      });
+      if (hasSnapshot && code !== ADULT_CONTENT_CONFIRMATION) {
+        usingSnapshot.set(true);
+      } else {
+        error.set({
+          message: requestErrorMessage(err),
+          code,
+        });
+      }
     } finally {
-      if (current === runId) loading.set(false);
+      if (current === runId) {
+        loading.set(false);
+        refreshing.set(false);
+      }
     }
   }
 
@@ -81,23 +177,97 @@ export function DetailPage(props: DetailPageProps) {
     void loadDetail();
   }
 
+  function exitSelectMode() {
+    selectMode.set(false);
+    selectedIds.set(new Set());
+    lastSelectedIdx.set(null);
+  }
+
+  function toggleSelected(id: string, index: number) {
+    selectedIds.update((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+    lastSelectedIdx.set(index);
+  }
+
+  function selectRangeTo(targetIdx: number) {
+    const anchor = lastSelectedIdx();
+    if (anchor === null) return;
+    const start = Math.min(anchor, targetIdx);
+    const end = Math.max(anchor, targetIdx);
+    const list = chapters();
+    selectedIds.update((prev) => {
+      const next = new Set(prev);
+      for (let i = start; i <= end; i++) {
+        const ch = list[i];
+        if (ch) next.add(ch.id);
+      }
+      return next;
+    });
+    lastSelectedIdx.set(targetIdx);
+  }
+
+  function selectAllChapters() {
+    selectedIds.set(new Set(chapters().map((ch) => ch.id)));
+  }
+
+  function selectUndownloadedChapters() {
+    const tasks = mediaTasks();
+    selectedIds.set(
+      new Set(
+        chapters()
+          .filter((ch) => tasks.get(ch.id)?.status !== "completed")
+          .map((ch) => ch.id),
+      ),
+    );
+  }
+
+  function selectChaptersFromCurrent() {
+    const list = chapters();
+    const history = findHistoryForMedia(detailItem().id);
+    let startIdx = 0;
+    if (history?.chapterId) {
+      const found = list.findIndex((ch) => ch.id === history.chapterId);
+      if (found >= 0) startIdx = found;
+    }
+    const tasks = mediaTasks();
+    selectedIds.set(
+      new Set(
+        list
+          .slice(startIdx)
+          .filter((ch) => tasks.get(ch.id)?.status !== "completed")
+          .map((ch) => ch.id),
+      ),
+    );
+  }
+
+  function selectAllImages() {
+    const id = detailItem().id;
+    selectedIds.set(new Set(images().map((_, idx) => illustrationTaskId(id, idx))));
+  }
+
+  function selectUndownloadedImages() {
+    const id = detailItem().id;
+    const tasks = mediaTasks();
+    selectedIds.set(
+      new Set(
+        images()
+          .map((_, idx) => illustrationTaskId(id, idx))
+          .filter((taskId) => tasks.get(taskId)?.status !== "completed"),
+      ),
+    );
+  }
+
   async function handleDownloadChapter(chapter: Chapter) {
-    const source = getSource(detailItem().sourceId);
-    if (!source?.getMangaPages) return;
     downloadNotice.set(null);
     try {
-      const pages = await source.getMangaPages(chapter.externalId);
-      await enqueueDownloadTask({
-        id: chapter.id,
-        mediaId: detailItem().id,
-        kind: detailItem().kind,
-        title: `${detailItem().title} · ${chapter.title}`,
-        assets: pages.map((p, idx) => ({
-          url: p.url,
-          referer: p.referer ?? detailItem().coverReferer,
-          fileName: `${String(idx + 1).padStart(4, "0")}.jpg`,
-        })),
-      });
+      await queueChaptersDownload(detailItem(), [chapter], chapters());
       downloadNotice.set(t("detail.downloadQueued", { title: chapter.title }));
     } catch (err) {
       error.set({
@@ -107,23 +277,69 @@ export function DetailPage(props: DetailPageProps) {
     }
   }
 
-  async function handleDownloadIllustration() {
-    const imgs = images();
-    if (imgs.length === 0) return;
+  async function handleDownloadAll() {
+    downloadNotice.set(null);
+    const item = detailItem();
+    const tasks = mediaTasks();
+    try {
+      if (item.kind === "illustration") {
+        const imgs = images();
+        const indices = imgs
+          .map((_, idx) => idx)
+          .filter((idx) => tasks.get(illustrationTaskId(item.id, idx))?.status !== "completed");
+        if (indices.length === 0) return;
+        const count = await queueIllustrationDownload(item, imgs, indices);
+        downloadNotice.set(t("detail.downloadBatchQueued", { count }));
+      } else {
+        const list = chapters();
+        const targets = list.filter((ch) => tasks.get(ch.id)?.status !== "completed");
+        if (targets.length === 0) return;
+        const count = await queueChaptersDownload(item, targets, list);
+        downloadNotice.set(t("detail.downloadBatchQueued", { count }));
+      }
+    } catch (err) {
+      error.set({
+        message: requestErrorMessage(err),
+        code: requestErrorCode(err),
+      });
+    }
+  }
+
+  async function handleDownloadSelected() {
+    const picked = selectedIds();
+    if (picked.size === 0) return;
+    downloadNotice.set(null);
+    const item = detailItem();
+    try {
+      if (item.kind === "illustration") {
+        const imgs = images();
+        const indices = imgs
+          .map((_, idx) => idx)
+          .filter((idx) => picked.has(illustrationTaskId(item.id, idx)));
+        if (indices.length === 0) return;
+        const count = await queueIllustrationDownload(item, imgs, indices);
+        downloadNotice.set(t("detail.downloadBatchQueued", { count }));
+      } else {
+        const list = chapters();
+        const targets = list.filter((ch) => picked.has(ch.id));
+        if (targets.length === 0) return;
+        const count = await queueChaptersDownload(item, targets, list);
+        downloadNotice.set(t("detail.downloadBatchQueued", { count }));
+      }
+      exitSelectMode();
+    } catch (err) {
+      error.set({
+        message: requestErrorMessage(err),
+        code: requestErrorCode(err),
+      });
+    }
+  }
+
+  async function handleDownloadSingleIllustration(idx: number) {
     downloadNotice.set(null);
     try {
-      await enqueueDownloadTask({
-        id: detailItem().id,
-        mediaId: detailItem().id,
-        kind: "illustration",
-        title: detailItem().title,
-        assets: imgs.map((img, idx) => ({
-          url: rewritePixivImageUrl(img.originalUrl ?? img.url),
-          referer: img.referer ?? detailItem().coverReferer,
-          fileName: `${String(idx + 1).padStart(3, "0")}.jpg`,
-        })),
-      });
-      downloadNotice.set(t("detail.downloadQueued", { title: detailItem().title }));
+      await queueIllustrationDownload(detailItem(), images(), [idx]);
+      downloadNotice.set(t("detail.downloadQueued", { title: `${detailItem().title} #${idx + 1}` }));
     } catch (err) {
       error.set({
         message: requestErrorMessage(err),
@@ -174,6 +390,10 @@ export function DetailPage(props: DetailPageProps) {
 
   const saved = () => isMediaInLibrary(detailItem().id);
   const hasHistory = () => Boolean(findHistoryForMedia(detailItem().id));
+  const hasDownloadableItems = () =>
+    detailItem().kind === "illustration" ? images().length > 0 : chapters().length > 0;
+  const canBatchSelect = () =>
+    detailItem().kind === "illustration" ? images().length > 1 : chapters().length > 0;
 
   const imageColumns = () => {
     const winW = windowSize().width;
@@ -206,12 +426,15 @@ export function DetailPage(props: DetailPageProps) {
           <Button testID="detail-back" variant="outline" size="sm" onPress={props.onBack}>
             {t("common.back")}
           </Button>
-          <Badge label={t(`media.${detailItem().kind}`)} tone="primary" />
+          <View class="flex-row items-center gap-2">
+            {refreshing() ? <Spinner /> : null}
+            <Badge label={t(`media.${detailItem().kind}`)} tone="primary" />
+          </View>
         </View>
 
         <Surface variant="card" class="flex-row flex-wrap gap-4">
           <CachedImage
-            url={detailItem().coverUrl}
+            url={offlineCoverUrl() ?? detailItem().coverUrl}
             referer={detailItem().coverReferer}
             class="w-32 h-44 rounded-md"
             objectFit="cover"
@@ -282,14 +505,30 @@ export function DetailPage(props: DetailPageProps) {
               >
                 {saved() ? t("detail.inLibrary") : t("detail.addToLibrary")}
               </Button>
-              {detailItem().kind === "illustration" && images().length > 0 ? (
+              {hasDownloadableItems() ? (
                 <Button
-                  testID="detail-download-illustration"
+                  testID={
+                    detailItem().kind === "illustration"
+                      ? "detail-download-illustration"
+                      : "detail-download-all"
+                  }
                   variant="outline"
                   leadingIcon="download"
-                  onPress={() => void handleDownloadIllustration()}
+                  onPress={() => void handleDownloadAll()}
                 >
-                  {t("detail.download")}
+                  {t("detail.downloadAll")}
+                </Button>
+              ) : null}
+              {canBatchSelect() ? (
+                <Button
+                  testID="detail-batch-toggle"
+                  variant={selectMode() ? "secondary" : "ghost"}
+                  onPress={() => {
+                    if (selectMode()) exitSelectMode();
+                    else selectMode.set(true);
+                  }}
+                >
+                  {selectMode() ? t("detail.selectDone") : t("detail.batchDownload")}
                 </Button>
               ) : null}
             </View>
@@ -302,9 +541,78 @@ export function DetailPage(props: DetailPageProps) {
           </Surface>
         ) : null}
 
+        {usingSnapshot() ? (
+          <Surface variant="muted" class="flex-row flex-wrap items-center justify-between gap-2 py-2.5 px-3">
+            <Text class="text-xs text-muted-foreground flex-1">
+              {t("detail.offlineSnapshotNotice")}
+            </Text>
+            <Button
+              testID="detail-refresh-snapshot"
+              variant="outline"
+              size="sm"
+              leadingIcon="refresh-cw"
+              onPress={() => void loadDetail()}
+            >
+              {t("common.refresh")}
+            </Button>
+          </Surface>
+        ) : null}
+
         {downloadNotice() ? (
           <Surface variant="muted" class="py-2.5 px-3">
             <Text class="text-xs text-foreground">{downloadNotice()}</Text>
+          </Surface>
+        ) : null}
+
+        {selectMode() && canBatchSelect() ? (
+          <Surface variant="muted" class="gap-2.5 py-3 px-3.5">
+            <Text class="text-xs text-muted-foreground">{t("detail.selectRangeHint")}</Text>
+            <View class="flex-row flex-wrap items-center justify-between gap-2">
+              <View class="flex-row flex-wrap items-center gap-2">
+                <Button
+                  testID="detail-select-all"
+                  variant="outline"
+                  size="sm"
+                  onPress={() =>
+                    detailItem().kind === "illustration" ? selectAllImages() : selectAllChapters()
+                  }
+                >
+                  {t("detail.selectAll")}
+                </Button>
+                <Button
+                  testID="detail-select-undownloaded"
+                  variant="outline"
+                  size="sm"
+                  onPress={() =>
+                    detailItem().kind === "illustration"
+                      ? selectUndownloadedImages()
+                      : selectUndownloadedChapters()
+                  }
+                >
+                  {t("detail.selectUndownloaded")}
+                </Button>
+                {detailItem().kind !== "illustration" ? (
+                  <Button
+                    testID="detail-select-from-current"
+                    variant="outline"
+                    size="sm"
+                    onPress={selectChaptersFromCurrent}
+                  >
+                    {t("detail.selectFromCurrent")}
+                  </Button>
+                ) : null}
+              </View>
+              <Button
+                testID="detail-download-selected"
+                variant="primary"
+                size="sm"
+                leadingIcon="download"
+                disabled={selectedIds().size === 0}
+                onPress={() => void handleDownloadSelected()}
+              >
+                {t("detail.downloadSelected", { count: selectedIds().size })}
+              </Button>
+            </View>
           </Surface>
         ) : null}
 
@@ -340,7 +648,7 @@ export function DetailPage(props: DetailPageProps) {
               viewport="parent"
               class="w-full"
               each={imageRows()}
-              estimatedItemSize={216}
+              estimatedItemSize={224}
               keyExtractor={(row, rowIdx) =>
                 row.map((entry) => (entry ? `${entry.idx}:${entry.img.thumbUrl ?? entry.img.url}` : "_")).join("|") ||
                 `img-row-${rowIdx}`
@@ -353,7 +661,8 @@ export function DetailPage(props: DetailPageProps) {
                   .map(({ img }) => ({
                     url: rewritePixivImageUrl(img.thumbUrl ?? img.url),
                     referer: img.referer ?? detailItem().coverReferer,
-                  }));
+                  }))
+                  .filter((p) => !p.url.startsWith("file://"));
                 if (prefetchItems.length > 0) {
                   void ImageCache.prefetch(prefetchItems).catch(() => undefined);
                 }
@@ -361,8 +670,12 @@ export function DetailPage(props: DetailPageProps) {
             >
               {(row) => (
                 <View class="w-full flex-row gap-3 pb-3">
-                  {row().map((entry) =>
-                    entry ? (
+                  {row().map((entry) => {
+                    if (!entry) return <View class="flex-1 min-w-0" />;
+                    const taskId = illustrationTaskId(detailItem().id, entry.idx);
+                    const task = mediaTasks().get(taskId);
+                    const checked = selectedIds().has(taskId);
+                    return (
                       <Surface variant="card" class="flex-1 min-w-0 p-2 gap-2">
                         <CachedImage
                           url={entry.img.thumbUrl ?? entry.img.url}
@@ -370,20 +683,49 @@ export function DetailPage(props: DetailPageProps) {
                           class="w-full h-36 rounded-md"
                           objectFit="cover"
                         />
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onPress={() =>
-                            props.onOpenIllustrationViewer(detailItem(), images(), entry.idx)
-                          }
-                        >
-                          {`#${entry.idx + 1}`}
-                        </Button>
+                        {selectMode() ? (
+                          <Checkbox
+                            testID={`detail-image-select-${entry.idx}`}
+                            checked={checked}
+                            label={`#${entry.idx + 1}`}
+                            onChange={() => toggleSelected(taskId, entry.idx)}
+                          />
+                        ) : (
+                          <View class="flex-row items-center justify-between gap-1.5">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onPress={() =>
+                                props.onOpenIllustrationViewer(detailItem(), images(), entry.idx)
+                              }
+                            >
+                              {`#${entry.idx + 1}`}
+                            </Button>
+                            {task ? (
+                              <Badge
+                                label={
+                                  task.status === "completed"
+                                    ? t("detail.downloaded")
+                                    : t(`settings.downloads.status.${task.status}`)
+                                }
+                                tone={taskStatusTone(task.status)}
+                              />
+                            ) : (
+                              <Button
+                                testID={`detail-image-download-${entry.idx}`}
+                                variant="ghost"
+                                size="sm"
+                                leadingIcon="download"
+                                onPress={() => void handleDownloadSingleIllustration(entry.idx)}
+                              >
+                                {t("detail.download")}
+                              </Button>
+                            )}
+                          </View>
+                        )}
                       </Surface>
-                    ) : (
-                      <View class="flex-1 min-w-0" />
-                    ),
-                  )}
+                    );
+                  })}
                 </View>
               )}
             </List>
@@ -405,36 +747,86 @@ export function DetailPage(props: DetailPageProps) {
               {t("detail.chaptersHeading", { count: chapters().length })}
             </Text>
             <Surface variant="card" class="p-2 gap-1">
-              {chapters().map((ch, idx) => (
-                <View class="gap-1">
-                  {idx > 0 ? <Separator /> : null}
-                  <ListItem
-                    testID={`detail-chapter-${idx}`}
-                    leadingIcon="book-open"
-                    title={ch.title}
-                    subtitle={ch.pageCount ? t("detail.pageCount", { count: ch.pageCount }) : undefined}
-                    trailing={
-                      detailItem().kind === "manga" ? (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          leadingIcon="download"
-                          onPress={() => void handleDownloadChapter(ch)}
-                        >
-                          {t("detail.download")}
-                        </Button>
-                      ) : undefined
-                    }
-                    onPress={() => {
-                      if (detailItem().kind === "novel" && props.onOpenNovelReader) {
-                        props.onOpenNovelReader(detailItem(), chapters(), idx);
-                      } else {
-                        props.onOpenMangaReader(detailItem(), chapters(), idx, 0);
+              {chapters().map((ch, idx) => {
+                const task = mediaTasks().get(ch.id);
+                const checked = selectedIds().has(ch.id);
+                const showRangeBtn =
+                  selectMode() && lastSelectedIdx() !== null && lastSelectedIdx() !== idx;
+                return (
+                  <View class="gap-1">
+                    {idx > 0 ? <Separator /> : null}
+                    <ListItem
+                      testID={`detail-chapter-${idx}`}
+                      leadingIcon={selectMode() ? undefined : "book-open"}
+                      title={ch.title}
+                      subtitle={
+                        ch.pageCount ? t("detail.pageCount", { count: ch.pageCount }) : undefined
                       }
-                    }}
-                  />
-                </View>
-              ))}
+                      trailing={
+                        selectMode() ? (
+                          <View class="flex-row items-center gap-2">
+                            {task?.status === "completed" ? (
+                              <Badge label={t("detail.downloaded")} tone="success" />
+                            ) : null}
+                            {showRangeBtn ? (
+                              <Button
+                                testID={`detail-chapter-range-${idx}`}
+                                variant="ghost"
+                                size="sm"
+                                onPress={() => selectRangeTo(idx)}
+                              >
+                                {t("detail.selectRange")}
+                              </Button>
+                            ) : null}
+                            <Checkbox
+                              testID={`detail-chapter-select-${idx}`}
+                              checked={checked}
+                              accessibilityLabel={ch.title}
+                              onChange={() => toggleSelected(ch.id, idx)}
+                            />
+                          </View>
+                        ) : (
+                          <View class="flex-row items-center gap-2">
+                            {task ? (
+                              <Badge
+                                label={
+                                  task.status === "completed"
+                                    ? t("detail.downloaded")
+                                    : task.total > 0 && task.status === "downloading"
+                                      ? `${task.progress}/${task.total}`
+                                      : t(`settings.downloads.status.${task.status}`)
+                                }
+                                tone={taskStatusTone(task.status)}
+                              />
+                            ) : (
+                              <Button
+                                testID={`detail-chapter-download-${idx}`}
+                                variant="ghost"
+                                size="sm"
+                                leadingIcon="download"
+                                onPress={() => void handleDownloadChapter(ch)}
+                              >
+                                {t("detail.download")}
+                              </Button>
+                            )}
+                          </View>
+                        )
+                      }
+                      onPress={() => {
+                        if (selectMode()) {
+                          toggleSelected(ch.id, idx);
+                          return;
+                        }
+                        if (detailItem().kind === "novel" && props.onOpenNovelReader) {
+                          props.onOpenNovelReader(detailItem(), chapters(), idx);
+                        } else {
+                          props.onOpenMangaReader(detailItem(), chapters(), idx, 0);
+                        }
+                      }}
+                    />
+                  </View>
+                );
+              })}
             </Surface>
           </View>
         )}

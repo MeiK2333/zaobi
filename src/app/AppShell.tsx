@@ -9,6 +9,7 @@ import type { AppTab, Chapter, ImageAsset, MediaItem, NamedRef } from "../core/t
 import { NetworkStatusBadge } from "../components/NetworkStatusBadge";
 import { AuthorTagPage } from "../pages/AuthorTagPage";
 import { DetailPage } from "../pages/DetailPage";
+import { DownloadsPage } from "../pages/DownloadsPage";
 import { HomePage } from "../pages/HomePage";
 import { ManhuabikaSettingsPage } from "../pages/ManhuabikaSettingsPage";
 import { SitePage } from "../pages/SitePage";
@@ -35,6 +36,7 @@ type ShellRoute =
   | { kind: "manhuabikaSettings" }
   | { kind: "gallery" }
   | { kind: "spike" }
+  | { kind: "downloads" }
   | { kind: "detail"; item: MediaItem }
   | { kind: "authorTag"; sourceId: string; mode: "author" | "tag"; target: NamedRef }
   | { kind: "mangaReader"; item: MediaItem; chapters: Chapter[]; chapterIndex: number; initialPage?: number; initialFraction?: number }
@@ -145,7 +147,13 @@ export function AppShell(props: AppShellProps) {
       case "discover":
         return <HomePage onOpen={openSite} />;
       case "library":
-        return <LibraryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
+        return (
+          <LibraryPage
+            onGoDiscover={() => selectTab("discover")}
+            onSelectMedia={openDetail}
+            onOpenDownloads={() => pushRoute({ kind: "downloads" })}
+          />
+        );
       case "history":
         return <HistoryPage onGoDiscover={() => selectTab("discover")} onSelectMedia={openDetail} />;
       case "settings":
@@ -153,6 +161,7 @@ export function AppShell(props: AppShellProps) {
           <SettingsPage
             status={props.status}
             onSelectNetworkMode={props.onSelectNetworkMode}
+            onOpenDownloads={() => pushRoute({ kind: "downloads" })}
             onOpenGallery={() => pushRoute({ kind: "gallery" })}
             onOpenSpike={() => pushRoute({ kind: "spike" })}
           />
@@ -186,6 +195,8 @@ export function AppShell(props: AppShellProps) {
         return <Gallery onClose={popRoute} />;
       case "spike":
         return <SpikePage onClose={popRoute} />;
+      case "downloads":
+        return <DownloadsPage onBack={popRoute} onSelectMedia={openDetail} />;
       case "detail":
         return (
           <DetailPage

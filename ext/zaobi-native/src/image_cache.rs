@@ -145,6 +145,17 @@ impl ImageCacheManager {
         }
     }
 
+    /// Look up an already-cached image path on disk for `raw_url` without making any network call.
+    pub(crate) async fn find_cached_file_for_url(&self, raw_url: &str) -> Option<PathBuf> {
+        if self.max_bytes.load(Ordering::Relaxed) == 0 {
+            return None;
+        }
+        let normalized_url = validate_image_url(raw_url).ok()?;
+        let parsed_url = Url::parse(&normalized_url).ok()?;
+        let key = cache_key(&cache_key_source(&parsed_url, &normalized_url));
+        self.find_cached_file(&key).await
+    }
+
     /// Warm the disk cache for a single upcoming image with bounded background concurrency.
     pub(crate) async fn prefetch_one(
         &self,
@@ -242,56 +253,9 @@ impl ImageCacheManager {
                     NativeError::Unexpected("image download semaphore closed".into())
                 })?;
 
-            let mut response = if ehentai::is_image_page(&parsed_url) {
-                // The /s/ page is stable, but its H@H URL expires; resolve it
-                // now and keep the stable page URL as the cache key.
-                ehentai::fetch_image(http, &parsed_url, req.timeout_ms).await?
-            } else if jm::is_jm_image_url(&parsed_url) {
-                let headers = jm::image_headers();
-                let mut candidates = vec![normalized_url.clone()];
-                candidates.extend(jm::image_alternates(&parsed_url));
-                let mut last_err = None;
-                let mut fetched = None;
-                for candidate in candidates {
-                    match http
-                        .fetch_bytes_with_headers(&candidate, &headers, req.timeout_ms)
-                        .await
-                    {
-                        Ok(ok) => {
-                            fetched = Some(ok);
-                            break;
-                        }
-                        Err(err) => last_err = Some(err),
-                    }
-                }
-                match fetched {
-                    Some(ok) => ok,
-                    None => {
-                        return Err(last_err.unwrap_or_else(|| NativeError::Network {
-                            url: normalized_url.clone(),
-                            reason: "all JM CDN mirrors failed".into(),
-                        }));
-                    }
-                }
-            } else {
-                http.fetch_bytes(&normalized_url, req.referer.as_deref(), req.timeout_ms)
-                    .await?
-            };
-
-            if let Some((photo_id, stem)) = jm::page_image_parts(&parsed_url) {
-                let sid = jm::scramble_id(http, &photo_id).await;
-                let segments = jm::segment_count(sid, &photo_id, &stem);
-                if segments > 0 {
-                    response.bytes = jm::descramble_image(&response.bytes, segments)?;
-                    response.content_type = Some("image/jpeg".into());
-                }
-            }
-
-            let mime = header::sniff(&response.bytes)
-                .map(str::to_owned)
-                .or(response.content_type)
-                .unwrap_or_else(|| "application/octet-stream".into());
-            let (width, height) = header::read_size(&response.bytes).unwrap_or((0, 0));
+            let (bytes, mime, width, height) =
+                fetch_image_bytes(http, &normalized_url, req.referer.as_deref(), req.timeout_ms)
+                    .await?;
             let ext = extension_for_mime(&mime);
             let final_path = storage_dir.join(format!("{key}.{ext}"));
 
@@ -302,7 +266,7 @@ impl ImageCacheManager {
             );
             let tmp_path = storage_dir.join(tmp_name);
 
-            tokio::fs::write(&tmp_path, &response.bytes)
+            tokio::fs::write(&tmp_path, &bytes)
                 .await
                 .map_err(|error| NativeError::Unexpected(format!("write cached image: {error}")))?;
             if let Err(error) = tokio::fs::rename(&tmp_path, &final_path).await {
@@ -312,7 +276,7 @@ impl ImageCacheManager {
                 )));
             }
 
-            let byte_size = response.bytes.len() as f64;
+            let byte_size = bytes.len() as f64;
             if cache_enabled {
                 let _ = self.evict_if_needed().await;
             }
@@ -435,21 +399,35 @@ impl ImageCacheManager {
             });
         }
 
-        let canonical_cache = tokio::fs::canonicalize(&self.cache_dir)
-            .await
-            .map_err(|_| NativeError::NotFound {
-                resource: src_raw.to_owned(),
-            })?;
+        let src_path = if src_raw.starts_with("file://") {
+            Url::parse(src_raw)
+                .ok()
+                .and_then(|u| u.to_file_path().ok())
+                .ok_or_else(|| NativeError::InvalidInput {
+                    field: "localPath",
+                    reason: "invalid file:// URL".into(),
+                })?
+        } else {
+            PathBuf::from(src_raw)
+        };
+
         let canonical_src =
-            tokio::fs::canonicalize(src_raw)
+            tokio::fs::canonicalize(&src_path)
                 .await
                 .map_err(|_| NativeError::NotFound {
                     resource: src_raw.to_owned(),
                 })?;
-        if !canonical_src.starts_with(&canonical_cache) {
+        let in_cache = tokio::fs::canonicalize(&self.cache_dir)
+            .await
+            .is_ok_and(|dir| canonical_src.starts_with(&dir));
+        let in_downloads =
+            tokio::fs::canonicalize(crate::db::default_data_dir().join("downloads"))
+                .await
+                .is_ok_and(|dir| canonical_src.starts_with(&dir));
+        if !in_cache && !in_downloads {
             return Err(NativeError::InvalidInput {
                 field: "localPath",
-                reason: "source path must be inside the image cache directory".into(),
+                reason: "source path must be inside the image cache or downloads directory".into(),
             });
         }
 
@@ -635,7 +613,70 @@ fn cache_key_source(parsed: &Url, normalized_url: &str) -> String {
     normalized_url.to_owned()
 }
 
-fn extension_for_mime(mime: &str) -> &'static str {
+pub(crate) async fn fetch_image_bytes(
+    http: &HttpClient,
+    raw_url: &str,
+    referer: Option<&str>,
+    timeout_ms: Option<u32>,
+) -> Result<(Vec<u8>, String, u32, u32)> {
+    let normalized_url = validate_image_url(raw_url)?;
+    let parsed_url = Url::parse(&normalized_url).map_err(|_| NativeError::InvalidInput {
+        field: "url",
+        reason: "must be an absolute http/https URL".into(),
+    })?;
+
+    let mut response = if ehentai::is_image_page(&parsed_url) {
+        ehentai::fetch_image(http, &parsed_url, timeout_ms).await?
+    } else if jm::is_jm_image_url(&parsed_url) {
+        let headers = jm::image_headers();
+        let mut candidates = vec![normalized_url.clone()];
+        candidates.extend(jm::image_alternates(&parsed_url));
+        let mut last_err = None;
+        let mut fetched = None;
+        for candidate in candidates {
+            match http
+                .fetch_bytes_with_headers(&candidate, &headers, timeout_ms)
+                .await
+            {
+                Ok(ok) => {
+                    fetched = Some(ok);
+                    break;
+                }
+                Err(err) => last_err = Some(err),
+            }
+        }
+        match fetched {
+            Some(ok) => ok,
+            None => {
+                return Err(last_err.unwrap_or_else(|| NativeError::Network {
+                    url: normalized_url.clone(),
+                    reason: "all JM CDN mirrors failed".into(),
+                }));
+            }
+        }
+    } else {
+        http.fetch_bytes(&normalized_url, referer, timeout_ms)
+            .await?
+    };
+
+    if let Some((photo_id, stem)) = jm::page_image_parts(&parsed_url) {
+        let sid = jm::scramble_id(http, &photo_id).await;
+        let segments = jm::segment_count(sid, &photo_id, &stem);
+        if segments > 0 {
+            response.bytes = jm::descramble_image(&response.bytes, segments)?;
+            response.content_type = Some("image/jpeg".into());
+        }
+    }
+
+    let mime = header::sniff(&response.bytes)
+        .map(str::to_owned)
+        .or(response.content_type)
+        .unwrap_or_else(|| "application/octet-stream".into());
+    let (width, height) = header::read_size(&response.bytes).unwrap_or((0, 0));
+    Ok((response.bytes, mime, width, height))
+}
+
+pub(crate) fn extension_for_mime(mime: &str) -> &'static str {
     match mime {
         "image/jpeg" | "image/jpg" => "jpg",
         "image/png" => "png",
@@ -667,7 +708,7 @@ fn is_cache_entry_file(path: &Path) -> bool {
         .is_some_and(|ext| KNOWN_EXTENSIONS.contains(&ext))
 }
 
-fn path_to_file_url(path: &Path) -> Result<String> {
+pub(crate) fn path_to_file_url(path: &Path) -> Result<String> {
     Url::from_file_path(path)
         .map(|url| url.to_string())
         .map_err(|_| {
@@ -675,7 +716,7 @@ fn path_to_file_url(path: &Path) -> Result<String> {
         })
 }
 
-async fn inspect_cached_file(path: &Path, cached: bool) -> Result<ResolvedImage> {
+pub(crate) async fn inspect_cached_file(path: &Path, cached: bool) -> Result<ResolvedImage> {
     let meta = tokio::fs::metadata(path)
         .await
         .map_err(|error| NativeError::Unexpected(format!("stat cached image: {error}")))?;

@@ -127,6 +127,21 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
     }
   }
 
+  function enterOffline() {
+    runId++;
+    error.set(null);
+    // Keep the user's saved network preference untouched while entering offline.
+    status.set({
+      mode: targetMode,
+      ready: false,
+      configDomain: null,
+      bootstrapDoh: null,
+      cfCidrCount: 0,
+      expiresAt: null,
+    });
+    showShell.set(true);
+  }
+
   async function selectNetworkMode(mode: NetworkMode) {
     targetMode = mode;
     if (mode === "direct") {
@@ -187,6 +202,7 @@ export function ZaobiApp(props: ZaobiAppProps = {}) {
             total={STARTUP_STAGE_KEYS.length}
             error={error()}
             onRetry={() => void runStartup()}
+            onEnterOffline={enterOffline}
             onSkip={() => void skipToDirect()}
           />
         </View>

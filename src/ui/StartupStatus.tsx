@@ -10,6 +10,7 @@ export interface StartupStatusProps {
   error?: string | null;
   onRetry?: () => void;
   onSkip?: () => void;
+  onEnterOffline?: () => void;
 }
 
 export function StartupStatus(props: StartupStatusProps) {
@@ -64,7 +65,7 @@ export function StartupStatus(props: StartupStatusProps) {
           >
             {props.error}
           </Text>
-          <View class="flex-row justify-center gap-3">
+          <View class="flex-row flex-wrap justify-center gap-3">
             <Button
               testID="startup-retry"
               variant="primary"
@@ -73,6 +74,16 @@ export function StartupStatus(props: StartupStatusProps) {
             >
               {t("startup.action.retry")}
             </Button>
+            {props.onEnterOffline ? (
+              <Button
+                testID="startup-offline"
+                variant="outline"
+                leadingIcon="wifi-off"
+                onPress={props.onEnterOffline}
+              >
+                {t("startup.action.enterOffline")}
+              </Button>
+            ) : null}
             <Button testID="startup-skip" variant="secondary" onPress={props.onSkip}>
               {t("startup.action.skip")}
             </Button>

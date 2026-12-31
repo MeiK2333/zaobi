@@ -18,8 +18,14 @@ use std::sync::OnceLock;
 
 use nsh_core::prelude::*;
 
-pub use db::{BackupImportResult, DownloadTaskRow, HistoryRow, HistoryWriteRequest, LibraryRow};
-pub use downloads::{DownloadAssetInput, DownloadEnqueueRequest};
+pub use db::{
+    BackupImportResult, DetailSnapshotRequest, DetailSnapshotRow, DownloadTaskRow, HistoryRow,
+    HistoryWriteRequest, LibraryRow,
+};
+pub use downloads::{
+    DownloadAssetInput, DownloadAssetsRequest, DownloadCoverRequest, DownloadEnqueueRequest,
+    DownloadNovelRequest, DownloadStatusUpdate, DownloadTaskInput,
+};
 pub use ech::EchStatus;
 pub use http::{HttpFetchRequest, HttpFetchResponse};
 pub use image_cache::{
@@ -232,6 +238,20 @@ impl Db {
         run_on_tokio(async move { database()?.upsert_media(&item_json) }).await
     }
 
+    /// Persist a work's detail snapshot (metadata + chapters/images) for offline access.
+    pub async fn save_detail_snapshot(
+        req: DetailSnapshotRequest,
+    ) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { database()?.save_detail_snapshot(req) }).await
+    }
+
+    /// Look up a cached detail snapshot by global media ID.
+    pub async fn get_detail_snapshot(
+        media_id: String,
+    ) -> std::result::Result<Option<DetailSnapshotRow>, JsError> {
+        run_on_tokio(async move { database()?.get_detail_snapshot(&media_id) }).await
+    }
+
     /// Look up a cached `MediaItem` JSON string by global ID.
     pub async fn get_media(id: String) -> std::result::Result<Option<String>, JsError> {
         run_on_tokio(async move { database()?.get_media(&id) }).await
@@ -315,16 +335,74 @@ pub struct Downloads;
 
 #[module]
 impl Downloads {
-    /// Persist and start a background offline download task.
+    /// Persist and start a background offline download task (legacy one-shot API).
     pub async fn enqueue(
         req: DownloadEnqueueRequest,
     ) -> std::result::Result<DownloadTaskRow, JsError> {
         run_on_tokio(async move {
             let db = database()?;
             let runtime = tokio_runtime()?;
-            download_manager().enqueue(db, http_client(), runtime, req)
+            download_manager().enqueue(db, http_client(), image_cache(), runtime, req)
         })
         .await
+    }
+
+    /// Persist a batch of queued download tasks for lazy TSX-coordinated execution.
+    pub async fn upsert_tasks(
+        tasks: Vec<DownloadTaskInput>,
+    ) -> std::result::Result<Vec<DownloadTaskRow>, JsError> {
+        run_on_tokio(async move { download_manager().upsert_tasks(database()?, tasks) }).await
+    }
+
+    /// Update a download task's status, progress, total, or error message.
+    pub async fn update_status(req: DownloadStatusUpdate) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { download_manager().update_status(database()?, req) }).await
+    }
+
+    /// Download all image assets for a manga chapter or illustration task.
+    pub async fn download_assets(
+        req: DownloadAssetsRequest,
+    ) -> std::result::Result<DownloadTaskRow, JsError> {
+        run_on_tokio(async move {
+            download_manager()
+                .download_assets(database()?, http_client(), image_cache(), req)
+                .await
+        })
+        .await
+    }
+
+    /// Persist a novel chapter's blocks JSON and download inline images.
+    pub async fn save_novel_content(
+        req: DownloadNovelRequest,
+    ) -> std::result::Result<DownloadTaskRow, JsError> {
+        run_on_tokio(async move {
+            download_manager()
+                .save_novel_content(database()?, http_client(), image_cache(), req)
+                .await
+        })
+        .await
+    }
+
+    /// Persist a work's cover image in the offline downloads directory.
+    pub async fn cache_cover(
+        req: DownloadCoverRequest,
+    ) -> std::result::Result<Option<String>, JsError> {
+        run_on_tokio(async move {
+            download_manager()
+                .cache_cover(http_client(), image_cache(), req)
+                .await
+        })
+        .await
+    }
+
+    /// Look up a persisted offline cover `file://` URL by media ID.
+    pub async fn get_cover(media_id: String) -> std::result::Result<Option<String>, JsError> {
+        run_on_tokio(async move { Ok(download_manager().get_cover(&media_id).await) }).await
+    }
+
+    /// Read the saved offline manifest (`manifest.json` or `novel.json`) for a completed task.
+    pub async fn read_content(id: String) -> std::result::Result<Option<String>, JsError> {
+        run_on_tokio(async move { download_manager().read_content(database()?, &id).await }).await
     }
 
     /// Pause an active or queued download task.
@@ -332,9 +410,42 @@ impl Downloads {
         run_on_tokio(async move { download_manager().pause(database()?, &id) }).await
     }
 
+    /// Pause all active or queued download tasks.
+    pub async fn pause_all() -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { download_manager().pause_all(database()?) }).await
+    }
+
+    /// Resume a paused or failed download task back into the queue.
+    pub async fn resume(id: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { download_manager().resume(database()?, &id) }).await
+    }
+
+    /// Resume all paused (and optionally failed) download tasks.
+    pub async fn resume_all(include_failed: Option<bool>) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move {
+            download_manager().resume_all(database()?, include_failed.unwrap_or(false))
+        })
+        .await
+    }
+
     /// Cancel and remove a download task along with its local files.
     pub async fn remove(id: String) -> std::result::Result<(), JsError> {
         run_on_tokio(async move { download_manager().remove(database()?, &id).await }).await
+    }
+
+    /// Cancel and remove all download tasks and offline files for a work.
+    pub async fn remove_media(media_id: String) -> std::result::Result<(), JsError> {
+        run_on_tokio(async move {
+            download_manager()
+                .remove_media(database()?, &media_id)
+                .await
+        })
+        .await
+    }
+
+    /// Cancel and remove all download tasks and offline files.
+    pub async fn clear_all() -> std::result::Result<(), JsError> {
+        run_on_tokio(async move { download_manager().clear_all(database()?).await }).await
     }
 
     /// List all persisted download tasks ordered by most recently updated.

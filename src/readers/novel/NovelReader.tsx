@@ -15,6 +15,7 @@ import {
 import { AdultContentNotice } from "../../components/AdultContentNotice";
 import { CachedImage } from "../../components/CachedImage";
 import { confirmAdultContent, isAdultContentConfirmed } from "../../core/adultContent";
+import { loadOfflineNovelBlocks } from "../../core/downloads";
 import { requestErrorCode, requestErrorMessage } from "../../core/errors";
 import { t } from "../../core/i18n";
 import { readerSettings, recordReadHistory, updateReaderSettings } from "../../core/store";
@@ -364,13 +365,18 @@ export function NovelReader(props: NovelReaderProps) {
       if (props.loadChapter) {
         content = await props.loadChapter(ch);
       } else {
-        const source = getSource(props.item.sourceId);
-        if (!source?.getNovelContent) {
-          throw new Error(t("reader.unsupportedSource"));
+        const offline = await loadOfflineNovelBlocks(ch.id);
+        if (offline) {
+          content = offline;
+        } else {
+          const source = getSource(props.item.sourceId);
+          if (!source?.getNovelContent) {
+            throw new Error(t("reader.unsupportedSource"));
+          }
+          content = await source.getNovelContent(ch.externalId, {
+            adultContentConfirmed: isAdultContentConfirmed(props.item.id),
+          });
         }
-        content = await source.getNovelContent(ch.externalId, {
-          adultContentConfirmed: isAdultContentConfirmed(props.item.id),
-        });
       }
       chapterCache.set(idx, content);
       return content;

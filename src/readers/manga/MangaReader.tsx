@@ -1,5 +1,6 @@
 import { batch, cleanup, computed, effect, keymap, lifecycle, signal, Text, untracked, View } from "nsh";
 import { getCachedResolvedImage, ImageCache, setCachedResolvedImage } from "../../core/bridge";
+import { loadOfflineMangaPages } from "../../core/downloads";
 import { requestErrorMessage } from "../../core/errors";
 import { t } from "../../core/i18n";
 import { consumeMangaHint, imageCacheLimitBytes, mangaPreferences, recordReadHistory, saveMangaPreferences } from "../../core/store";
@@ -80,8 +81,11 @@ export function MangaReader(props: MangaReaderProps) {
     const ch = props.chapters[i];
     if (props.preloadedPages && i === props.initialChapterIndex) return props.preloadedPages;
     if (props.loadPages) return props.loadPages(ch);
+    if (!ch) throw new Error(t("reader.unsupportedSource"));
+    const offline = await loadOfflineMangaPages(ch.id);
+    if (offline) return offline;
     const source = getSource(item.sourceId);
-    if (!ch || !source?.getMangaPages) throw new Error(t("reader.unsupportedSource"));
+    if (!source?.getMangaPages) throw new Error(t("reader.unsupportedSource"));
     return source.getMangaPages(ch.externalId);
   }
 
@@ -198,6 +202,7 @@ export function MangaReader(props: MangaReaderProps) {
     while (queue.length && !disposed && lifecycle() === "active") {
       const asset = queue.shift()!;
       const url = rewritePixivImageUrl(asset.url);
+      if (url.startsWith("file://") || url.startsWith("asset:/") || url.startsWith("data:")) continue;
       if (!/^https?:\/\//i.test(url) || getCachedResolvedImage(url) || settled.has(asset)) continue;
       try {
         const info = await ImageCache.resolve({ url, referer: asset.referer ?? item.coverReferer, timeoutMs: 15000 });

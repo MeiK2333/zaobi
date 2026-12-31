@@ -49,19 +49,20 @@ export function networkSecurityDescription(security: NetworkSecurity): string {
 }
 
 export interface NetworkStatusBadgeProps {
-  status: Pick<EchStatus, "mode">;
+  status: Pick<EchStatus, "mode"> & { ready?: boolean };
   testID?: string;
 }
 
 /** User-facing summary of the active connection's encryption level. */
 export function NetworkStatusBadge(props: NetworkStatusBadgeProps) {
+  const offline = () => props.status.ready === false;
   const security = () => networkSecurity(props.status.mode);
   return (
     <Badge
       testID={props.testID}
-      label={t(LABEL_KEYS[security()])}
-      tone={TONE[security()]}
-      icon={ICON[security()]}
+      label={offline() ? t("network.status.offline") : t(LABEL_KEYS[security()])}
+      tone={offline() ? "neutral" : TONE[security()]}
+      icon={offline() ? "wifi-off" : ICON[security()]}
     />
   );
 }
