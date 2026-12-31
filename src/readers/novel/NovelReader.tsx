@@ -1,4 +1,6 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { cleanup, computed, keymap, Scroll, signal, Storage, Text, View, type Bounds, type ScrollRef, type ViewRef } from "nsh";
+import { translateBatch } from "../../core/translation";
+import { chapterTranslation } from "./translation";
 import { AdultContentNotice } from "../../components/AdultContentNotice";
 import { CachedImage } from "../../components/CachedImage";
 import { confirmAdultContent, isAdultContentConfirmed } from "../../core/adultContent";
@@ -11,7 +13,10 @@ import {
   NOVEL_CONTENT_EMPTY,
 } from "../../sources/types";
 import { requestErrorCode, requestErrorMessage } from "../../core/errors";
-import { Button, Dialog, Empty, Separator, Sheet, Spinner, Toggle, ToggleGroup } from "../../ui";
+import { Button, Dialog, Empty, Separator, Sheet, Spinner, Toggle, ToggleGroup, Tooltip } from "../../ui";
+
+const TRANSLATE_KEY = "mod+shift+t";
+const NOTICE_KEY = "zaobi.translation.microsoft.notice.v1";
 
 export interface NovelReaderProps {
   item: MediaItem;
@@ -19,6 +24,8 @@ export interface NovelReaderProps {
   initialChapterIndex: number;
   /** Optional preloaded blocks (used in offline tests). */
   preloadedBlocks?: NovelBlock[];
+  /** Optional batch driver for offline reader tests. */
+  translate?: (texts: string[]) => Promise<string[]>;
   onClose: () => void;
 }
 
@@ -30,6 +37,91 @@ export function NovelReader(props: NovelReaderProps) {
   const settingsOpen = signal(false);
   const previewImageUrl = signal<string | null>(null);
   let loadRunId = 0;
+  const phase = signal<"idle" | "checking" | "notice" | "running" | "failed" | "original" | "translated">("idle");
+  const completed = signal(0);
+  let task: ReturnType<typeof chapterTranslation> | undefined;
+  let translationRun = 0;
+  let scroll: ScrollRef | undefined;
+  let scrollY = 0;
+  const frames: Bounds[] = [];
+  const rows: ViewRef[] = [];
+  const canTranslate = computed(() => !loading() && !error() && blocks().some(b => b.type === "text" && b.text.trim()));
+  const visibleTranslation = computed(() => phase() === "translated" ? task?.translated : undefined);
+  const actionLabel = computed(() => {
+    switch (phase()) {
+      case "running": return t("reader.novel.cancelTranslation");
+      case "failed": return t("startup.action.retry");
+      case "translated": return t("reader.novel.showOriginal");
+      case "original": return t("reader.novel.showTranslation");
+      default: return t("reader.novel.translate");
+    }
+  });
+
+  function resetTranslation() {
+    translationRun++;
+    task = undefined;
+    phase.set("idle");
+    completed.set(0);
+  }
+
+  cleanup(() => {
+    loadRunId++;
+    translationRun++;
+    task = undefined;
+  });
+
+  function showText(next: "original" | "translated") {
+    // Capture the viewport at completion, not when translation was requested.
+    const index = frames.findIndex(frame => frame && frame.origin.y + frame.size.height > scrollY);
+    const frame = frames[index];
+    const offset = frame ? scrollY - frame.origin.y : 0;
+    const run = ++translationRun;
+    phase.set(next);
+    if (!frame || !rows[index] || scrollY <= 0) return;
+    void rows[index].measure().then(measured => {
+      if (!measured || run !== translationRun) return;
+      const { origin, size } = measured.bounds;
+      const delta = offset <= 0 ? offset : offset * size.height / Math.max(1, frame.size.height);
+      scroll?.scrollTo({ y: Math.max(0, origin.y + delta), animated: false });
+    }).catch(() => undefined);
+  }
+
+  async function runTranslation() {
+    const run = ++translationRun;
+    const job = task ??= chapterTranslation(blocks());
+    phase.set("running");
+    try {
+      while (job.completed < job.total) {
+        await job.next(props.translate ?? translateBatch);
+        if (run !== translationRun) return;
+        completed.set(job.completed);
+      }
+      showText("translated");
+    } catch {
+      if (run === translationRun) phase.set("failed");
+    }
+  }
+
+  async function translationAction() {
+    switch (phase()) {
+      case "running": return resetTranslation();
+      case "failed": return runTranslation();
+      case "original": return showText("translated");
+      case "translated": return showText("original");
+      case "idle": {
+        const run = ++translationRun;
+        phase.set("checking");
+        const accepted = await Storage.getItem(NOTICE_KEY).catch(() => null);
+        if (run !== translationRun) return;
+        if (accepted === "yes") return runTranslation();
+        phase.set("notice");
+      }
+    }
+  }
+
+  keymap.bind(TRANSLATE_KEY, () => {
+    if (canTranslate() && !settingsOpen() && !previewImageUrl()) void translationAction();
+  }, { repeat: false });
 
   const currentChapter = computed(() => props.chapters[chapterIndex()]);
   const settings = computed(() => readerSettings());
@@ -59,6 +151,11 @@ export function NovelReader(props: NovelReaderProps) {
   async function loadChapter(idx: number) {
     const ch = props.chapters[idx];
     if (!ch) return;
+    const run = ++loadRunId;
+    resetTranslation();
+    frames.length = rows.length = 0;
+    scrollY = 0;
+    error.set(null);
     if (props.preloadedBlocks && idx === props.initialChapterIndex) {
       blocks.set(props.preloadedBlocks);
       loading.set(false);
@@ -78,9 +175,7 @@ export function NovelReader(props: NovelReaderProps) {
       return;
     }
 
-    const run = ++loadRunId;
     loading.set(true);
-    error.set(null);
     try {
       const content = await source.getNovelContent(ch.externalId, {
         adultContentConfirmed: isAdultContentConfirmed(props.item.id),
@@ -138,7 +233,7 @@ export function NovelReader(props: NovelReaderProps) {
 
   return (
     <View class={`flex-1 w-full ${surfaceClass()}`}>
-      <View class="px-4 py-3 flex-row items-center justify-between gap-2 bg-card border-b border-border">
+      <View class="px-4 py-3 flex-row flex-wrap items-center justify-between gap-2 bg-card border-b border-border">
         <View class="flex-row items-center gap-2 flex-1">
           <Button testID="novel-reader-back" variant="outline" size="sm" onPress={props.onClose}>
             {t("common.back")}
@@ -151,6 +246,17 @@ export function NovelReader(props: NovelReaderProps) {
           </View>
         </View>
 
+        {canTranslate() ? (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={phase() === "checking"}
+            tooltip={<Tooltip text={`${actionLabel()} (${keymap.label(TRANSLATE_KEY)})`} />}
+            onPress={() => void translationAction()}
+          >
+            {actionLabel()}
+          </Button>
+        ) : null}
         <Button
           testID="novel-open-settings"
           variant="outline"
@@ -162,6 +268,18 @@ export function NovelReader(props: NovelReaderProps) {
         </Button>
       </View>
 
+      {phase() === "running" || phase() === "failed" ? (
+        <View class="flex-row items-center gap-2 bg-card">
+          <Text class="flex-1 text-muted-foreground" accessibilityLiveRegion="polite">
+            {t(phase() === "failed" ? "reader.novel.translationFailed" : "reader.novel.progress", {
+              done: completed(), total: task?.total ?? 0,
+            })}
+          </Text>
+          {phase() === "failed" ? (
+            <Button variant="ghost" onPress={resetTranslation}>{t("common.cancel")}</Button>
+          ) : null}
+        </View>
+      ) : null}
       {loading() ? (
         <View class="flex-1 items-center justify-center gap-2">
           <Spinner />
@@ -185,6 +303,8 @@ export function NovelReader(props: NovelReaderProps) {
       ) : (
         <Scroll
           testID="novel-scroll"
+          ref={node => { scroll = node; }}
+          onScroll={({ offset }) => { scrollY = offset.y; }}
           class="flex-1 w-full"
           onScrollEnd={({ offset }) => {
             const ch = currentChapter();
@@ -209,19 +329,23 @@ export function NovelReader(props: NovelReaderProps) {
               {currentChapter()?.title ?? props.item.title}
             </Text>
 
-            {blocks().map((block) =>
+            {blocks().map((block, index) =>
               block.type === "text" ? (
                 <Text
+                  ref={node => { rows[index] = node; }}
+                  onLayout={({ bounds }) => { frames[index] = bounds; }}
                   class="text-foreground"
                   style={{
                     fontSize: settings().novelFontSize,
                     lineHeight: Math.round(settings().novelFontSize * settings().novelLineHeight),
                   }}
                 >
-                  {block.text}
+                  {visibleTranslation()?.[index] ?? block.text}
                 </Text>
               ) : (
-                <View class="items-center gap-2 py-2">
+                <View class="items-center gap-2 py-2"
+                  ref={node => { rows[index] = node; }}
+                  onLayout={({ bounds }) => { frames[index] = bounds; }}>
                   <CachedImage
                     url={block.url}
                     referer={block.referer ?? props.item.coverReferer}
@@ -269,6 +393,19 @@ export function NovelReader(props: NovelReaderProps) {
         </Scroll>
       )}
 
+      <Dialog
+        open={phase() === "notice"}
+        title={t("reader.novel.notice")}
+        description={t("reader.novel.privacy")}
+        onOpenChange={({ open }) => { if (!open && phase() === "notice") resetTranslation(); }}
+      >
+        <Button variant="primary" onPress={() => {
+          if (phase() !== "notice") return;
+          void Storage.setItem(NOTICE_KEY, "yes").catch(() => undefined);
+          void runTranslation();
+        }}>{t("reader.novel.confirmTranslation")}</Button>
+        <Button variant="outline" onPress={resetTranslation}>{t("common.cancel")}</Button>
+      </Dialog>
       <Sheet
         open={settingsOpen()}
         onOpenChange={({ open }) => settingsOpen.set(open)}
