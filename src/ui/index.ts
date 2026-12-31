@@ -53,6 +53,7 @@ export {
   type TooltipProps,
 } from "./Overlays";
 export { StartupStatus, type StartupStatusProps } from "./StartupStatus";
+export { Slider, type SliderProps } from "./Slider";
 export {
   Tab,
   Tabs,

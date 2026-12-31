@@ -172,12 +172,21 @@
       "useDirect": "Switch to direct mode"
     },
     "storage": {
-      "imageCacheTitle": "Disk image cache",
-      "imageCacheSummary": "%{count} files · %{size}",
-      "clearCache": "Clear cache…",
-      "clearDialogTitle": "Clear image cache?",
-      "clearDialogDescription": "Removes cached previews and pages from disk. Your library, history, and offline downloads are kept.",
-      "clearConfirm": "Clear"
+      "imageCacheTitle": "Local cache",
+      "imageCacheUsage": "%{used} / %{limit}",
+      "openCacheLimit": "Set cache limit…",
+      "refreshCache": "Refresh cache",
+      "cacheDisabled": "Off",
+      "cacheUnlimited": "Unlimited",
+      "cacheLimit": "Cache limit",
+      "cacheLimitDescription": "0 turns caching off; the far right is unlimited. Lowering the limit deletes the oldest excess images.",
+      "cacheLimitCurrent": "Current limit",
+      "cacheLimitSlider": "Cache limit, currently %{value}",
+      "cacheLimitError": "Could not save the cache limit. Try again.",
+      "clearCache": "Delete cache…",
+      "clearDialogTitle": "Delete local cache?",
+      "clearDialogDescription": "Deletes all locally cached images. Your library, history, and offline downloads are kept.",
+      "clearConfirm": "Delete"
     },
     "downloads": {
       "empty": "No offline download tasks",

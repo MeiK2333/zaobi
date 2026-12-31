@@ -4,10 +4,14 @@ import { ImageCache, type EchStatus, type ImageCacheStats, type NetworkMode } fr
 import { formatBytes } from "../core/format";
 import { localePreference, setLocalePreference, t } from "../core/i18n";
 import {
+  imageCacheLimitBytes,
+  IMAGE_CACHE_LIMIT_LEVELS,
+  UNLIMITED_IMAGE_CACHE_LIMIT,
   downloadTasks,
   pauseDownloadTask,
   refreshDownloadTasks,
   removeDownloadTask,
+  setImageCacheLimit,
 } from "../core/store";
 import { appearancePreference, setAppearancePreference } from "../core/theme";
 import type { DownloadStatus } from "../core/types";
@@ -20,10 +24,14 @@ import {
   Badge,
   Button,
   Dialog,
+  Icon,
+  IconButton,
   ListItem,
   Separator,
+  Slider,
   Surface,
   Textarea,
+  Tooltip,
   Toggle,
   ToggleGroup,
 } from "../ui";
@@ -34,6 +42,17 @@ export interface SettingsPageProps {
   onReconnectEch: () => void;
   onOpenGallery: () => void;
   onOpenSpike: () => void;
+}
+
+function cacheLimitLabel(bytes: number): string {
+  if (bytes === 0) return t("settings.storage.cacheDisabled");
+  if (bytes === UNLIMITED_IMAGE_CACHE_LIMIT) return t("settings.storage.cacheUnlimited");
+  return formatBytes(bytes);
+}
+
+function cacheLimitTickLabel(bytes: number): string {
+  if (bytes === 0) return "0";
+  return formatBytes(bytes).replace(" MB", "M").replace(" GB", "G");
 }
 
 function downloadTone(status: DownloadStatus) {
@@ -55,6 +74,10 @@ export function SettingsPage(props: SettingsPageProps) {
   const stats = signal<ImageCacheStats | null>(null);
   const clearDialogOpen = signal(false);
   const clearing = signal(false);
+  const cacheLimitSaving = signal(false);
+  const cacheLimitError = signal<string | null>(null);
+  const cacheLimitDialogOpen = signal(false);
+  const cacheLimitDraftIndex = signal(1);
   const importDialogOpen = signal(false);
   const importText = signal("");
   const backupNotice = signal<string | null>(null);
@@ -80,6 +103,33 @@ export function SettingsPage(props: SettingsPageProps) {
       clearDialogOpen.set(false);
     } finally {
       clearing.set(false);
+    }
+  }
+
+  function cacheLimitDraftBytes(): number {
+    return IMAGE_CACHE_LIMIT_LEVELS[cacheLimitDraftIndex()] ?? IMAGE_CACHE_LIMIT_LEVELS[1];
+  }
+
+  function openCacheLimitDialog() {
+    const index = IMAGE_CACHE_LIMIT_LEVELS.findIndex((value) => value === imageCacheLimitBytes());
+    cacheLimitDraftIndex.set(index >= 0 ? index : 1);
+    cacheLimitError.set(null);
+    cacheLimitDialogOpen.set(true);
+  }
+
+  async function confirmCacheLimit() {
+    if (cacheLimitSaving()) return;
+    const bytes = cacheLimitDraftBytes();
+    cacheLimitSaving.set(true);
+    cacheLimitError.set(null);
+    try {
+      await setImageCacheLimit(bytes);
+      await refreshCacheStats();
+      cacheLimitDialogOpen.set(false);
+    } catch {
+      cacheLimitError.set(t("settings.storage.cacheLimitError"));
+    } finally {
+      cacheLimitSaving.set(false);
     }
   }
 
@@ -252,38 +302,44 @@ export function SettingsPage(props: SettingsPageProps) {
         <View class="gap-2">
           <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.storage")}</Text>
           <Surface variant="card" class="gap-3">
-            <View class="flex-row items-center justify-between gap-3">
-              <Text class="text-sm font-medium text-foreground">
-                {t("settings.storage.imageCacheTitle")}
-              </Text>
-              <Text testID="settings-cache-stats" class="text-sm text-muted-foreground tabular-nums">
-                {stats()
-                  ? t("settings.storage.imageCacheSummary", {
-                      count: stats()!.entryCount,
-                      size: formatBytes(stats()!.totalBytes),
-                    })
-                  : "—"}
-              </Text>
-            </View>
             <View class="flex-row flex-wrap items-center gap-2">
-              <Button
+              <View class="flex-1 min-w-36 flex-row flex-wrap items-center gap-2">
+                <Text class="text-sm font-medium text-foreground">
+                  {t("settings.storage.imageCacheTitle")}
+                </Text>
+                <Text testID="settings-cache-stats" class="text-sm text-muted-foreground tabular-nums">
+                  {stats()
+                    ? t("settings.storage.imageCacheUsage", {
+                        used: formatBytes(stats()!.totalBytes),
+                        limit: cacheLimitLabel(imageCacheLimitBytes()),
+                      })
+                    : "—"}
+                </Text>
+              </View>
+              <View class="flex-row items-center gap-1">
+              <IconButton
+                testID="settings-cache-limit-open"
+                icon="settings"
+                accessibilityLabel={t("settings.storage.openCacheLimit")}
+                tooltip={<Tooltip text={t("settings.storage.openCacheLimit")} />}
+                onPress={openCacheLimitDialog}
+              />
+              <IconButton
                 testID="settings-refresh-cache"
-                variant="outline"
-                size="sm"
-                leadingIcon="refresh-cw"
+                icon="refresh-cw"
+                accessibilityLabel={t("settings.storage.refreshCache")}
+                tooltip={<Tooltip text={t("settings.storage.refreshCache")} />}
                 onPress={() => void refreshCacheStats()}
-              >
-                {t("common.refresh")}
-              </Button>
-              <Button
+              />
+              <IconButton
                 testID="settings-clear-cache"
-                variant="ghost"
-                size="sm"
-                leadingIcon="trash"
+                icon="trash"
+                variant="destructive"
+                accessibilityLabel={t("settings.storage.clearCache")}
+                tooltip={<Tooltip text={t("settings.storage.clearCache")} />}
                 onPress={() => clearDialogOpen.set(true)}
-              >
-                {t("settings.storage.clearCache")}
-              </Button>
+              />
+              </View>
             </View>
           </Surface>
         </View>
@@ -415,6 +471,85 @@ export function SettingsPage(props: SettingsPageProps) {
           </Surface>
         </View>
       </View>
+
+      <Dialog
+        open={cacheLimitDialogOpen()}
+        onOpenChange={({ open }) => {
+          cacheLimitDialogOpen.set(open);
+          if (!open) cacheLimitError.set(null);
+        }}
+        title={t("settings.storage.cacheLimit")}
+        description={t("settings.storage.cacheLimitDescription")}
+        footer={
+          <>
+            <Button variant="outline" onPress={() => cacheLimitDialogOpen.set(false)}>
+              {t("common.cancel")}
+            </Button>
+            <Button
+              testID="settings-cache-limit-done"
+              variant="primary"
+              loading={cacheLimitSaving()}
+              onPress={() => void confirmCacheLimit()}
+            >
+              {t("common.done")}
+            </Button>
+          </>
+        }
+      >
+        <View class="gap-3">
+          <View class="flex-row items-center justify-between gap-2">
+            <Text class="text-sm text-muted-foreground">
+              {t("settings.storage.cacheLimitCurrent")}
+            </Text>
+            <Text testID="settings-cache-limit-value" class="text-base font-semibold text-foreground tabular-nums">
+              {cacheLimitLabel(cacheLimitDraftBytes())}
+            </Text>
+          </View>
+          <Slider
+            testID="settings-cache-limit-slider"
+            value={cacheLimitDraftIndex()}
+            min={0}
+            max={IMAGE_CACHE_LIMIT_LEVELS.length - 1}
+            step={1}
+            disabled={cacheLimitSaving()}
+            accessibilityLabel={t("settings.storage.cacheLimitSlider", {
+              value: cacheLimitLabel(cacheLimitDraftBytes()),
+            })}
+            onChange={({ value }) => {
+              const next = Math.max(0, Math.min(IMAGE_CACHE_LIMIT_LEVELS.length - 1, Math.round(value)));
+              cacheLimitDraftIndex.set(next);
+            }}
+          />
+          <View class="flex-row items-start justify-between px-1">
+            {IMAGE_CACHE_LIMIT_LEVELS.map((bytes, index) => (
+              <View class="items-center gap-1">
+                {bytes === UNLIMITED_IMAGE_CACHE_LIMIT ? (
+                  <Icon
+                    name="infinity"
+                    size="xs"
+                    tone={cacheLimitDraftIndex() === index ? "primary" : "muted"}
+                  />
+                ) : (
+                  <Text
+                    class={
+                      cacheLimitDraftIndex() === index
+                        ? "text-xs font-medium text-foreground"
+                        : "text-xs text-muted-foreground"
+                    }
+                  >
+                    {cacheLimitTickLabel(bytes)}
+                  </Text>
+                )}
+              </View>
+            ))}
+          </View>
+          {cacheLimitError() ? (
+            <Text accessibilityLiveRegion="polite" class="text-xs text-destructive">
+              {cacheLimitError()}
+            </Text>
+          ) : null}
+        </View>
+      </Dialog>
 
       <Dialog
         open={clearDialogOpen()}

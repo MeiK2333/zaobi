@@ -26,6 +26,10 @@ use crate::jm;
 const MAX_CONCURRENT_DOWNLOADS: usize = 6;
 /// Default maximum disk cache size (256 MiB).
 const DEFAULT_MAX_CACHE_BYTES: u64 = 256 * 1024 * 1024;
+/// Lower bound accepted from configuration (16 MiB).
+const MIN_MAX_CACHE_BYTES: u64 = 16 * 1024 * 1024;
+/// Practical unlimited sentinel shared with the TypeScript bridge (Number.MAX_SAFE_INTEGER).
+const MAX_MAX_CACHE_BYTES: u64 = 9_007_199_254_740_991;
 /// Bytes read from a cached file to inspect image dimensions and MIME type.
 const HEADER_SNIFF_BYTES: usize = 64 * 1024;
 /// Known file extensions checked on disk cache lookup.
@@ -81,6 +85,16 @@ pub struct ImageCacheStats {
     pub entry_count: u32,
     /// Combined size of cached image files in bytes.
     pub total_bytes: f64,
+    /// Current maximum allowed disk cache size in bytes.
+    pub max_bytes: f64,
+}
+
+/// Request payload for `ImageCache.setLimit`.
+#[derive(Debug, Clone, PartialEq, JsObject)]
+pub struct ImageCacheLimitRequest {
+    /// Maximum disk cache size in bytes. `0` disables persistent caching;
+    /// `9007199254740991` (`Number.MAX_SAFE_INTEGER`) means unlimited.
+    pub max_bytes: f64,
 }
 
 /// Request payload for `ImageCache.saveFile`.
@@ -104,7 +118,7 @@ pub struct ImageSaveResult {
 /// Process-wide disk image cache manager.
 pub(crate) struct ImageCacheManager {
     cache_dir: PathBuf,
-    max_bytes: u64,
+    max_bytes: AtomicU64,
     semaphore: Arc<Semaphore>,
     in_flight: Mutex<HashMap<String, Arc<Notify>>>,
 }
@@ -117,9 +131,10 @@ impl Default for ImageCacheManager {
 
 impl ImageCacheManager {
     pub(crate) fn new(cache_dir: PathBuf, max_bytes: u64) -> Self {
+        let _ = std::fs::remove_dir_all(cache_dir.join("transient"));
         Self {
             cache_dir,
-            max_bytes,
+            max_bytes: AtomicU64::new(max_bytes),
             semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_DOWNLOADS)),
             in_flight: Mutex::new(HashMap::new()),
         }
@@ -136,16 +151,24 @@ impl ImageCacheManager {
             field: "url",
             reason: "must be an absolute http/https URL".into(),
         })?;
-        let key_source = jm::cache_key_override(&parsed_url).unwrap_or_else(|| normalized_url.clone());
+        let key_source = cache_key_source(&parsed_url, &normalized_url);
         let key = cache_key(&key_source);
+        let cache_enabled = self.max_bytes.load(Ordering::Relaxed) != 0;
+        let storage_dir = if cache_enabled {
+            self.cache_dir.clone()
+        } else {
+            self.cache_dir.join("transient")
+        };
 
-        tokio::fs::create_dir_all(&self.cache_dir)
+        tokio::fs::create_dir_all(&storage_dir)
             .await
             .map_err(|error| NativeError::Unexpected(format!("create image cache dir: {error}")))?;
 
         loop {
-            if let Some(existing) = self.find_cached_file(&key).await {
-                return inspect_cached_file(&existing, true).await;
+            if cache_enabled {
+                if let Some(existing) = self.find_cached_file(&key).await {
+                    return inspect_cached_file(&existing, true).await;
+                }
             }
 
             let wait_notify = {
@@ -169,8 +192,10 @@ impl ImageCacheManager {
             };
 
             // Re-check disk after acquiring the in-flight slot.
-            if let Some(existing) = self.find_cached_file(&key).await {
-                return inspect_cached_file(&existing, true).await;
+            if cache_enabled {
+                if let Some(existing) = self.find_cached_file(&key).await {
+                    return inspect_cached_file(&existing, true).await;
+                }
             }
 
             let _permit = self
@@ -226,14 +251,14 @@ impl ImageCacheManager {
                 .unwrap_or_else(|| "application/octet-stream".into());
             let (width, height) = header::read_size(&response.bytes).unwrap_or((0, 0));
             let ext = extension_for_mime(&mime);
-            let final_path = self.cache_dir.join(format!("{key}.{ext}"));
+            let final_path = storage_dir.join(format!("{key}.{ext}"));
 
             let tmp_name = format!(
                 "{key}.tmp.{}-{}",
                 std::process::id(),
                 TMP_COUNTER.fetch_add(1, Ordering::Relaxed)
             );
-            let tmp_path = self.cache_dir.join(tmp_name);
+            let tmp_path = storage_dir.join(tmp_name);
 
             tokio::fs::write(&tmp_path, &response.bytes)
                 .await
@@ -246,7 +271,9 @@ impl ImageCacheManager {
             }
 
             let byte_size = response.bytes.len() as f64;
-            let _ = self.evict_if_needed().await;
+            if cache_enabled {
+                let _ = self.evict_if_needed().await;
+            }
 
             return Ok(ResolvedImage {
                 file_url: path_to_file_url(&final_path)?,
@@ -291,7 +318,28 @@ impl ImageCacheManager {
             cache_dir: self.cache_dir.to_string_lossy().into_owned(),
             entry_count,
             total_bytes: total_bytes as f64,
+            max_bytes: self.max_bytes.load(Ordering::Relaxed) as f64,
         })
+    }
+
+    /// Update the cache size limit and immediately evict excess entries.
+    pub(crate) async fn set_max_bytes(&self, max_bytes: u64) -> Result<()> {
+        if max_bytes == 0 {
+            self.max_bytes.store(0, Ordering::Relaxed);
+            self.clear().await?;
+            return Ok(());
+        }
+        if !(MIN_MAX_CACHE_BYTES..=MAX_MAX_CACHE_BYTES).contains(&max_bytes) {
+            return Err(NativeError::InvalidInput {
+                field: "maxBytes",
+                reason: format!(
+                    "must be between {MIN_MAX_CACHE_BYTES} and {MAX_MAX_CACHE_BYTES} bytes"
+                ),
+            });
+        }
+        self.max_bytes.store(max_bytes, Ordering::Relaxed);
+        let _ = tokio::fs::remove_dir_all(self.cache_dir.join("transient")).await;
+        self.evict_if_needed().await
     }
 
     /// Remove all cached image files and return how many entries were deleted.
@@ -318,6 +366,7 @@ impl ImageCacheManager {
             }
         }
 
+        let _ = tokio::fs::remove_dir_all(self.cache_dir.join("transient")).await;
         Ok(removed)
     }
 
@@ -389,6 +438,9 @@ impl ImageCacheManager {
     }
 
     async fn evict_if_needed(&self) -> Result<()> {
+        if !tokio::fs::try_exists(&self.cache_dir).await.unwrap_or(false) {
+            return Ok(());
+        }
         let mut files: Vec<(PathBuf, u64, SystemTime)> = Vec::new();
         let mut total_bytes = 0u64;
 
@@ -414,14 +466,14 @@ impl ImageCacheManager {
             }
         }
 
-        if total_bytes <= self.max_bytes {
+        if total_bytes <= self.max_bytes.load(Ordering::Relaxed) {
             return Ok(());
         }
 
         // Oldest modified files are evicted first until we fit under max_bytes.
         files.sort_by_key(|(_, _, modified)| *modified);
         for (path, len, _) in files {
-            if total_bytes <= self.max_bytes {
+            if total_bytes <= self.max_bytes.load(Ordering::Relaxed) {
                 break;
             }
             if tokio::fs::remove_file(&path).await.is_ok() {
@@ -505,6 +557,27 @@ fn validate_image_url(raw: &str) -> Result<String> {
 fn cache_key(url: &str) -> String {
     let digest = Sha256::digest(url.as_bytes());
     data_encoding::HEXLOWER.encode(&digest)
+}
+
+/// Manhuagui signs image URLs with short-lived `e`/`m` query parameters. The
+/// image path owns the content, so those parameters must not create new keys.
+fn cache_key_source(parsed: &Url, normalized_url: &str) -> String {
+    if let Some(key) = jm::cache_key_override(parsed) {
+        return key;
+    }
+    if parsed.host_str() == Some("i.hamreus.com") {
+        let mut canonical = parsed.clone();
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .extend_pairs(
+                parsed
+                    .query_pairs()
+                    .filter(|(key, _)| key != "e" && key != "m"),
+            )
+            .finish();
+        canonical.set_query(if query.is_empty() { None } else { Some(&query) });
+        return canonical.to_string();
+    }
+    normalized_url.to_owned()
 }
 
 fn extension_for_mime(mime: &str) -> &'static str {
@@ -749,6 +822,83 @@ mod tests {
             .unwrap_err();
         assert!(matches!(err, NativeError::HttpStatus { status: 403, .. }));
 
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[test]
+    fn canonical_key_ignores_manhuagui_expiry_parameters() {
+        let first = Url::parse("https://i.hamreus.com/chapter/1.jpg?e=1700000000&m=abc").unwrap();
+        let second = Url::parse("https://i.hamreus.com/chapter/1.jpg?e=1800000000&m=xyz").unwrap();
+        let other_path =
+            Url::parse("https://i.hamreus.com/chapter/2.jpg?e=1700000000&m=abc").unwrap();
+        let other_host =
+            Url::parse("https://example.test/chapter/1.jpg?e=1700000000&m=abc").unwrap();
+
+        assert_eq!(
+            cache_key_source(&first, first.as_str()),
+            "https://i.hamreus.com/chapter/1.jpg"
+        );
+        assert_eq!(
+            cache_key_source(&first, first.as_str()),
+            cache_key_source(&second, second.as_str())
+        );
+        assert_ne!(
+            cache_key_source(&first, first.as_str()),
+            cache_key_source(&other_path, other_path.as_str())
+        );
+        assert_eq!(
+            cache_key_source(&other_host, other_host.as_str()),
+            other_host.as_str()
+        );
+    }
+
+    #[tokio::test]
+    async fn lowering_cache_limit_evicts_excess_files() {
+        let dir = unique_temp_dir("limit");
+        tokio::fs::create_dir_all(&dir).await.unwrap();
+        for name in ["a.jpg", "b.jpg"] {
+            let file = tokio::fs::File::create(dir.join(name)).await.unwrap();
+            file.set_len(9 * 1024 * 1024).await.unwrap();
+        }
+        let cache = ImageCacheManager::new(dir.clone(), 32 * 1024 * 1024);
+
+        cache.set_max_bytes(16 * 1024 * 1024).await.unwrap();
+        let stats = cache.stats().await.unwrap();
+        assert_eq!(stats.max_bytes, (16 * 1024 * 1024) as f64);
+        assert_eq!(stats.entry_count, 1);
+        assert_eq!(stats.total_bytes, (9 * 1024 * 1024) as f64);
+
+        assert!(cache.set_max_bytes(1).await.is_err());
+        let _ = tokio::fs::remove_dir_all(&dir).await;
+    }
+
+    #[tokio::test]
+    async fn zero_limit_downloads_to_transient_storage_without_persistent_cache() {
+        let png = sample_png(16, 16);
+        let (url, hits) = spawn_image_server(png, None).await;
+        let http = HttpClient::default();
+        http.ech_use_direct().unwrap();
+        let dir = unique_temp_dir("disabled");
+        let cache = ImageCacheManager::new(dir.clone(), 16 * 1024 * 1024);
+        cache.set_max_bytes(0).await.unwrap();
+
+        let request = || ImageResolveRequest {
+            url: url.clone(),
+            referer: None,
+            timeout_ms: Some(5000),
+        };
+        let first = cache.resolve(&http, request()).await.unwrap();
+        let second = cache.resolve(&http, request()).await.unwrap();
+        assert_eq!(hits.load(Ordering::SeqCst), 2);
+        assert!(!first.cached);
+        assert!(!second.cached);
+        assert!(first.local_path.contains("/transient/"));
+        let stats = cache.stats().await.unwrap();
+        assert_eq!(stats.entry_count, 0);
+        assert_eq!(stats.max_bytes, 0.0);
+
+        cache.set_max_bytes(16 * 1024 * 1024).await.unwrap();
+        assert!(!tokio::fs::try_exists(Path::new(&first.local_path)).await.unwrap());
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
 }

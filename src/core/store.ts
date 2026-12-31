@@ -2,6 +2,7 @@ import { batch, signal } from "nsh";
 import {
   Db,
   Downloads,
+  ImageCache,
   type BackupImportResult,
   type DownloadAssetInput,
   type DownloadTaskRow,
@@ -21,11 +22,29 @@ import {
 } from "./types";
 
 const READER_SETTINGS_KEY = "reader_settings";
+const IMAGE_CACHE_LIMIT_KEY = "image_cache_limit_bytes";
+
+/** Practical unlimited sentinel accepted by the native cache (Number.MAX_SAFE_INTEGER). */
+export const UNLIMITED_IMAGE_CACHE_LIMIT = Number.MAX_SAFE_INTEGER;
+
+/** Slider stops: disabled, 256 MB–8 GB, and unlimited. */
+export const IMAGE_CACHE_LIMIT_LEVELS = [
+  0,
+  256 * 1024 * 1024,
+  512 * 1024 * 1024,
+  1024 * 1024 * 1024,
+  2 * 1024 * 1024 * 1024,
+  4 * 1024 * 1024 * 1024,
+  8 * 1024 * 1024 * 1024,
+  UNLIMITED_IMAGE_CACHE_LIMIT,
+] as const;
+export const DEFAULT_IMAGE_CACHE_LIMIT = IMAGE_CACHE_LIMIT_LEVELS[1];
 
 const _library = signal<LibraryEntry[]>([]);
 const _history = signal<ReadHistoryEntry[]>([]);
 const _downloads = signal<DownloadTask[]>([]);
 const _readerSettings = signal<ReaderSettings>({ ...DEFAULT_READER_SETTINGS });
+const _imageCacheLimit = signal<number>(DEFAULT_IMAGE_CACHE_LIMIT);
 const _loaded = signal(false);
 
 export function libraryEntries(): LibraryEntry[] {
@@ -42,6 +61,10 @@ export function downloadTasks(): DownloadTask[] {
 
 export function readerSettings(): ReaderSettings {
   return _readerSettings();
+}
+
+export function imageCacheLimitBytes(): number {
+  return _imageCacheLimit();
 }
 
 export function isStoreLoaded(): boolean {
@@ -111,12 +134,21 @@ function mapDownloadRow(row: DownloadTaskRow): DownloadTask {
 }
 
 export async function refreshStore(): Promise<void> {
-  const [libRows, histRows, dlRows, rawSettings] = await Promise.all([
+  const [libRows, histRows, dlRows, rawSettings, rawCacheLimit] = await Promise.all([
     Db.listLibrary(undefined),
     Db.listHistory(undefined, 200),
     Downloads.list(),
     Db.getSetting(READER_SETTINGS_KEY),
+    Db.getSetting(IMAGE_CACHE_LIMIT_KEY),
   ]);
+
+  const cacheLimit =
+    !rawCacheLimit
+      ? DEFAULT_IMAGE_CACHE_LIMIT
+      : rawCacheLimit === "unlimited"
+        ? UNLIMITED_IMAGE_CACHE_LIMIT
+        : IMAGE_CACHE_LIMIT_LEVELS.find((value) => value === Number(rawCacheLimit))
+          ?? DEFAULT_IMAGE_CACHE_LIMIT;
 
   let parsedSettings: ReaderSettings = { ...DEFAULT_READER_SETTINGS };
   if (rawSettings) {
@@ -132,8 +164,20 @@ export async function refreshStore(): Promise<void> {
     _history.set(histRows.map(mapHistoryRow));
     _downloads.set(dlRows.map(mapDownloadRow));
     _readerSettings.set(parsedSettings);
+    _imageCacheLimit.set(cacheLimit);
     _loaded.set(true);
   });
+  void ImageCache.setLimit({ maxBytes: cacheLimit }).catch(() => undefined);
+}
+
+export async function setImageCacheLimit(bytes: number): Promise<void> {
+  if (!IMAGE_CACHE_LIMIT_LEVELS.some((value) => value === bytes)) {
+    throw new Error("Unsupported image cache limit");
+  }
+  const stored = bytes === UNLIMITED_IMAGE_CACHE_LIMIT ? "unlimited" : String(bytes);
+  await Db.setSetting(IMAGE_CACHE_LIMIT_KEY, stored);
+  await ImageCache.setLimit({ maxBytes: bytes });
+  _imageCacheLimit.set(bytes);
 }
 
 export async function cacheMediaItem(item: MediaItem): Promise<void> {

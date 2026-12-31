@@ -172,12 +172,21 @@
       "useDirect": "切换为直连模式"
     },
     "storage": {
-      "imageCacheTitle": "图片磁盘缓存",
-      "imageCacheSummary": "%{count} 张 · %{size}",
-      "clearCache": "清空缓存…",
-      "clearDialogTitle": "清空图片缓存？",
-      "clearDialogDescription": "将删除本地缓存目录中的所有预览图与页面缓存，书架、历史和离线下载不受影响。",
-      "clearConfirm": "清空"
+      "imageCacheTitle": "本地缓存",
+      "imageCacheUsage": "%{used} / %{limit}",
+      "openCacheLimit": "设置缓存上限…",
+      "refreshCache": "刷新缓存",
+      "cacheDisabled": "已禁用",
+      "cacheUnlimited": "不限",
+      "cacheLimit": "缓存上限",
+      "cacheLimitDescription": "0 禁用缓存，最右为不限。降低上限会删除超出部分的旧缓存。",
+      "cacheLimitCurrent": "当前上限",
+      "cacheLimitSlider": "缓存上限，当前 %{value}",
+      "cacheLimitError": "未能保存缓存上限，请重试。",
+      "clearCache": "删除缓存…",
+      "clearDialogTitle": "删除本地缓存？",
+      "clearDialogDescription": "将删除本地缓存中的所有图片，书架、历史和离线下载不受影响。",
+      "clearConfirm": "删除"
     },
     "downloads": {
       "empty": "暂无离线下载任务",

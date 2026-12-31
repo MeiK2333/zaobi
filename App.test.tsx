@@ -73,6 +73,26 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(app.texts()).toContain("你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问");
     expect(app.texts()).toContain("离线下载");
     expect(app.texts()).toContain("数据备份与恢复");
+    expect(app.texts()).toContain("本地缓存");
+    const cacheLimitButton = app.layout("id:settings-cache-limit-open")!;
+    const refreshCacheButton = app.layout("id:settings-refresh-cache")!;
+    const deleteCacheButton = app.layout("id:settings-clear-cache")!;
+    expect(Math.abs(cacheLimitButton.y - refreshCacheButton.y)).toBeLessThan(2);
+    expect(Math.abs(refreshCacheButton.y - deleteCacheButton.y)).toBeLessThan(2);
+    await app.press("id:settings-cache-limit-open");
+    expect(app.texts()).toContain("当前上限");
+    expect(app.texts()).toContain("256M");
+    expect(app.texts()).toContain("512M");
+    expect(app.texts()).toContain("1G");
+    expect(app.texts()).toContain("8G");
+    expect(app.layout("id:settings-cache-limit-slider")).not.toBeNull();
+    await app.press("取消");
+    const cacheBeforeDelete = await ImageCache.stats();
+    await app.press("id:settings-clear-cache");
+    expect(app.texts()).toContain("删除本地缓存？");
+    expect(app.layout("id:settings-clear-confirm")).not.toBeNull();
+    await app.press("取消");
+    expect((await ImageCache.stats()).entryCount).toBe(cacheBeforeDelete.entryCount);
     await app.press("id:settings-backup-import-text");
     expect(app.texts()).toContain("导入 JSON 备份");
     await app.press("取消");
@@ -246,17 +266,19 @@ test("native Ech bridge switches between strict, partial, and direct modes", asy
   expect(status.expiresAt).toBe(null);
 });
 
-test("native ImageCache bridge reports stats and clears cache", async () => {
+test("native ImageCache bridge reports stats", async () => {
   const before = await ImageCache.stats();
   expect(before.cacheDir.length).toBeGreaterThan(0);
   expect(before.entryCount).toBeGreaterThanOrEqual(0);
   expect(before.totalBytes).toBeGreaterThanOrEqual(0);
-
-  const removed = await ImageCache.clear();
-  expect(removed).toBeGreaterThanOrEqual(0);
+  expect(before.maxBytes).toBeGreaterThan(0);
   const after = await ImageCache.stats();
-  expect(after.entryCount).toBe(0);
-  expect(after.totalBytes).toBe(0);
+  expect(after.cacheDir).toBe(before.cacheDir);
+  expect(after.entryCount).toBe(before.entryCount);
+  expect(await ImageCache.setLimit({ maxBytes: before.maxBytes })).toBe(before.maxBytes);
+  expect((await ImageCache.stats()).maxBytes).toBe(before.maxBytes);
+  // Never clear here: nsh test shares the native default cache with the running app.
+  // Clear/eviction is covered against temporary directories by the Rust cache tests.
 });
 
 test("formatBytes picks a readable unit for the current value", () => {

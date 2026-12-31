@@ -22,8 +22,8 @@ pub use downloads::{DownloadAssetInput, DownloadEnqueueRequest};
 pub use ech::EchStatus;
 pub use http::{HttpFetchRequest, HttpFetchResponse};
 pub use image_cache::{
-    ImageCacheStats, ImagePrefetchItem, ImageResolveRequest, ImageSaveRequest, ImageSaveResult,
-    ResolvedImage,
+    ImageCacheLimitRequest, ImageCacheStats, ImagePrefetchItem, ImageResolveRequest,
+    ImageSaveRequest, ImageSaveResult, ResolvedImage,
 };
 
 use db::Database;
@@ -196,6 +196,22 @@ impl ImageCache {
     /// Delete all cached images and return the number of removed entries.
     pub async fn clear() -> std::result::Result<u32, JsError> {
         run_on_tokio(async move { image_cache().clear().await }).await
+    }
+
+    /// Set the disk cache limit. `0` disables persistent caching; `9007199254740991`
+    /// means unlimited. Lowering a limit immediately evicts excess entries.
+    pub async fn set_limit(req: ImageCacheLimitRequest) -> std::result::Result<f64, JsError> {
+        if !req.max_bytes.is_finite() || req.max_bytes.fract() != 0.0 {
+            return Err(JsError::Error(
+                "invalid maxBytes: must be a finite integer".into(),
+            ));
+        }
+        let max_bytes = req.max_bytes as u64;
+        run_on_tokio(async move {
+            image_cache().set_max_bytes(max_bytes).await?;
+            Ok(max_bytes as f64)
+        })
+        .await
     }
 
     /// Copy a cached image file to a user-selected absolute destination path.
