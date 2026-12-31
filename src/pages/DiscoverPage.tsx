@@ -42,8 +42,7 @@ export function DiscoverPage(props: DiscoverPageProps = {}) {
             : "w-full max-w-5xl self-center px-5 py-5 gap-4"
         }
       >
-        <View class="flex-row flex-wrap items-center justify-between gap-3">
-          <Text class="text-2xl font-semibold text-foreground">{t("discover.title")}</Text>
+        <View class="flex-row flex-wrap items-center gap-3">
           <MediaKindFilterBar
             value={discoverKind()}
             onChange={(next) => setDiscoverKind(next)}

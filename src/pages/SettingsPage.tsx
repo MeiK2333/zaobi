@@ -151,8 +151,6 @@ export function SettingsPage(props: SettingsPageProps) {
   return (
     <Scroll class="flex-1 w-full bg-background">
       <View class="w-full max-w-3xl self-center px-5 py-5 gap-6">
-        <Text class="text-2xl font-semibold text-foreground">{t("settings.title")}</Text>
-
         <View class="gap-2">
           <Text class="text-xs font-medium text-muted-foreground">{t("settings.section.network")}</Text>
           <Surface variant="card" class="gap-3">

@@ -1,4 +1,4 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { computed, Scroll, signal, View } from "nsh";
 import { t } from "../core/i18n";
 import { clearReadHistory, historyEntries, removeHistoryEntry } from "../core/store";
 import type { MediaItem, MediaKindFilter, ReadHistoryEntry } from "../core/types";
@@ -36,7 +36,6 @@ export function HistoryPage(props: HistoryPageProps) {
       <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
         <View class="flex-row flex-wrap items-center justify-between gap-3">
           <View class="flex-row items-center gap-3">
-            <Text class="text-2xl font-semibold text-foreground">{t("history.title")}</Text>
             {historyEntries().length > 0 ? (
               <Button
                 testID="history-clear-all"

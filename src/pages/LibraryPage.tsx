@@ -1,4 +1,4 @@
-import { computed, Scroll, signal, Text, View } from "nsh";
+import { computed, Scroll, signal, View } from "nsh";
 import { t } from "../core/i18n";
 import { libraryEntries, toggleLibraryItem } from "../core/store";
 import type { MediaItem, MediaKindFilter } from "../core/types";
@@ -23,8 +23,7 @@ export function LibraryPage(props: LibraryPageProps) {
   return (
     <Scroll class="flex-1 w-full bg-background">
       <View class="w-full max-w-5xl self-center px-5 py-5 gap-4">
-        <View class="flex-row flex-wrap items-center justify-between gap-3">
-          <Text class="text-2xl font-semibold text-foreground">{t("library.title")}</Text>
+        <View class="flex-row flex-wrap items-center gap-3">
           <MediaKindFilterBar value={kind()} onChange={(next) => kind.set(next)} testIDPrefix="library-filter" />
         </View>
 
