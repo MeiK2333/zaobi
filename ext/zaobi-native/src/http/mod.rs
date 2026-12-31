@@ -232,6 +232,15 @@ pub(crate) struct HttpClient {
     site_limiters: Mutex<SiteLimitersState>,
 }
 
+type EchClientSet = (
+    NetworkMode,
+    Arc<CloudflareResolver>,
+    Arc<CfIpRanges>,
+    reqwest::Client,
+    reqwest::Client,
+    Option<reqwest::Client>,
+);
+
 impl Default for HttpClient {
     fn default() -> Self {
         Self::with_max_concurrent_per_site(DEFAULT_CONCURRENT_REQUESTS_PER_SITE)
@@ -857,18 +866,7 @@ impl HttpClient {
         }
     }
 
-    fn snapshot_ech_clients(
-        &self,
-    ) -> Result<
-        Option<(
-            NetworkMode,
-            Arc<CloudflareResolver>,
-            Arc<CfIpRanges>,
-            reqwest::Client,
-            reqwest::Client,
-            Option<reqwest::Client>,
-        )>,
-    > {
+    fn snapshot_ech_clients(&self) -> Result<Option<EchClientSet>> {
         let state = self.lock()?;
         if state.mode == NetworkMode::Direct {
             return Ok(None);
