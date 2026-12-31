@@ -1,4 +1,4 @@
-import { computed, List, Scroll, signal, Text, View, windowSize } from "nsh";
+import { computed, List, platform, Scroll, signal, Text, View, windowSize } from "nsh";
 import { AdultContentNotice } from "../components/AdultContentNotice";
 import { CachedImage } from "../components/CachedImage";
 import { confirmAdultContent, isAdultContentConfirmed } from "../core/adultContent";
@@ -24,7 +24,7 @@ import type { Chapter, DownloadStatus, ImageAsset, MediaItem, NamedRef } from ".
 import { getSource } from "../sources/registry";
 import { rewritePixivImageUrl } from "../sources/pixivImage";
 import { ADULT_CONTENT_CONFIRMATION } from "../sources/types";
-import { Badge, Button, Checkbox, Empty, ListItem, Separator, Spinner, Surface } from "../ui";
+import { Badge, Button, Checkbox, Empty, ListItem, Select, Spinner, Surface } from "../ui";
 
 export interface DetailPageProps {
   item: MediaItem;
@@ -60,6 +60,8 @@ function taskStatusTone(status: DownloadStatus) {
   }
 }
 
+const CHAPTER_SEGMENT_SIZE = 100;
+
 export function DetailPage(props: DetailPageProps) {
   const detailItem = signal<MediaItem>(props.item);
   const offlineCoverUrl = signal<string | null>(null);
@@ -71,14 +73,49 @@ export function DetailPage(props: DetailPageProps) {
   const error = signal<{ message: string; code?: string } | null>(null);
   const downloadNotice = signal<string | null>(null);
 
-  // Batch multi-select state
+  // Batch multi-select & chapter list view state
   const selectMode = signal(false);
   const selectedIds = signal<Set<string>>(new Set());
   const lastSelectedIdx = signal<number | null>(null);
+  const chaptersReversed = signal(false);
+  const chapterSegment = signal<string>("all");
 
   const source = computed(() => getSource(detailItem().sourceId));
   const adultConfirmationRequired = computed(() => error()?.code === ADULT_CONTENT_CONFIRMATION);
   const mediaTasks = computed(() => tasksByIdForMedia(detailItem().id));
+
+  const segmentOptions = computed(() => {
+    const total = chapters().length;
+    if (total <= CHAPTER_SEGMENT_SIZE) return [];
+    const options: Array<{ value: string; label: string }> = [
+      { value: "all", label: t("detail.segmentAll") },
+    ];
+    for (let start = 0; start < total; start += CHAPTER_SEGMENT_SIZE) {
+      const end = Math.min(total, start + CHAPTER_SEGMENT_SIZE);
+      options.push({
+        value: String(start / CHAPTER_SEGMENT_SIZE),
+        label: `${start + 1}–${end}`,
+      });
+    }
+    return options;
+  });
+
+  const visibleChapterEntries = computed(() => {
+    const list = chapters();
+    let entries = list.map((chapter, origIndex) => ({ chapter, origIndex }));
+    const seg = chapterSegment();
+    if (seg !== "all") {
+      const segIdx = Number(seg);
+      if (Number.isInteger(segIdx) && segIdx >= 0) {
+        const start = segIdx * CHAPTER_SEGMENT_SIZE;
+        entries = entries.slice(start, start + CHAPTER_SEGMENT_SIZE);
+      }
+    }
+    if (chaptersReversed()) {
+      entries = [...entries].reverse();
+    }
+    return entries;
+  });
 
   let runId = 0;
 
@@ -214,16 +251,16 @@ export function DetailPage(props: DetailPageProps) {
   }
 
   function selectAllChapters() {
-    selectedIds.set(new Set(chapters().map((ch) => ch.id)));
+    selectedIds.set(new Set(visibleChapterEntries().map((e) => e.chapter.id)));
   }
 
   function selectUndownloadedChapters() {
     const tasks = mediaTasks();
     selectedIds.set(
       new Set(
-        chapters()
-          .filter((ch) => tasks.get(ch.id)?.status !== "completed")
-          .map((ch) => ch.id),
+        visibleChapterEntries()
+          .filter((e) => tasks.get(e.chapter.id)?.status !== "completed")
+          .map((e) => e.chapter.id),
       ),
     );
   }
@@ -743,90 +780,131 @@ export function DetailPage(props: DetailPageProps) {
           />
         ) : (
           <View class="gap-2">
-            <Text class="text-sm font-medium text-muted-foreground">
-              {t("detail.chaptersHeading", { count: chapters().length })}
-            </Text>
-            <Surface variant="card" class="p-2 gap-1">
-              {chapters().map((ch, idx) => {
-                const task = mediaTasks().get(ch.id);
-                const checked = selectedIds().has(ch.id);
-                const showRangeBtn =
-                  selectMode() && lastSelectedIdx() !== null && lastSelectedIdx() !== idx;
-                return (
-                  <View class="gap-1">
-                    {idx > 0 ? <Separator /> : null}
-                    <ListItem
-                      testID={`detail-chapter-${idx}`}
-                      leadingIcon={selectMode() ? undefined : "book-open"}
-                      title={ch.title}
-                      subtitle={
-                        ch.pageCount ? t("detail.pageCount", { count: ch.pageCount }) : undefined
-                      }
-                      trailing={
-                        selectMode() ? (
-                          <View class="flex-row items-center gap-2">
-                            {task?.status === "completed" ? (
-                              <Badge label={t("detail.downloaded")} tone="success" />
-                            ) : null}
-                            {showRangeBtn ? (
-                              <Button
-                                testID={`detail-chapter-range-${idx}`}
-                                variant="ghost"
-                                size="sm"
-                                onPress={() => selectRangeTo(idx)}
-                              >
-                                {t("detail.selectRange")}
-                              </Button>
-                            ) : null}
-                            <Checkbox
-                              testID={`detail-chapter-select-${idx}`}
-                              checked={checked}
-                              accessibilityLabel={ch.title}
-                              onChange={() => toggleSelected(ch.id, idx)}
-                            />
-                          </View>
-                        ) : (
-                          <View class="flex-row items-center gap-2">
-                            {task ? (
-                              <Badge
-                                label={
-                                  task.status === "completed"
-                                    ? t("detail.downloaded")
-                                    : task.total > 0 && task.status === "downloading"
-                                      ? `${task.progress}/${task.total}`
-                                      : t(`settings.downloads.status.${task.status}`)
-                                }
-                                tone={taskStatusTone(task.status)}
-                              />
-                            ) : (
-                              <Button
-                                testID={`detail-chapter-download-${idx}`}
-                                variant="ghost"
-                                size="sm"
-                                leadingIcon="download"
-                                onPress={() => void handleDownloadChapter(ch)}
-                              >
-                                {t("detail.download")}
-                              </Button>
-                            )}
-                          </View>
-                        )
-                      }
-                      onPress={() => {
-                        if (selectMode()) {
-                          toggleSelected(ch.id, idx);
-                          return;
-                        }
-                        if (detailItem().kind === "novel" && props.onOpenNovelReader) {
-                          props.onOpenNovelReader(detailItem(), chapters(), idx);
-                        } else {
-                          props.onOpenMangaReader(detailItem(), chapters(), idx, 0);
-                        }
-                      }}
+            <View class="flex-row flex-wrap items-center justify-between gap-2">
+              <Text class="text-sm font-medium text-muted-foreground">
+                {t("detail.chaptersHeading", { count: chapters().length })}
+              </Text>
+              {chapters().length > 1 ? (
+                <View class="flex-row flex-wrap items-center gap-2">
+                  {segmentOptions().length > 0 ? (
+                    <Select
+                      accessibilityLabel={t("detail.segmentLabel")}
+                      testID="detail-chapter-segment"
+                      items={segmentOptions()}
+                      value={chapterSegment()}
+                      onChange={({ value }) => chapterSegment.set(value ?? "all")}
                     />
-                  </View>
-                );
-              })}
+                  ) : null}
+                  <Button
+                    testID="detail-chapter-order"
+                    variant="outline"
+                    size="sm"
+                    onPress={() => chaptersReversed.update((v) => !v)}
+                  >
+                    {chaptersReversed() ? t("detail.orderDesc") : t("detail.orderAsc")}
+                  </Button>
+                </View>
+              ) : null}
+            </View>
+            <Surface variant="card" class="p-2">
+              <List
+                viewport="parent"
+                class="w-full"
+                each={visibleChapterEntries()}
+                estimatedItemSize={platform.desktop ? 44 : 56}
+                keyExtractor={(entry) => entry.chapter.id}
+              >
+                {(entry) => {
+                  const task = computed(() => mediaTasks().get(entry().chapter.id));
+                  const hasTask = computed(() => task() !== undefined);
+                  const isCompleted = computed(() => task()?.status === "completed");
+                  const checked = computed(() => selectedIds().has(entry().chapter.id));
+                  const showRangeBtn = computed(
+                    () =>
+                      selectMode() &&
+                      lastSelectedIdx() !== null &&
+                      lastSelectedIdx() !== entry().origIndex,
+                  );
+                  return (
+                    <View class="border-b border-border py-0.5">
+                      <ListItem
+                        testID={`detail-chapter-${entry().origIndex}`}
+                        leadingIcon={selectMode() ? undefined : "book-open"}
+                        title={entry().chapter.title}
+                        subtitle={(() => {
+                          const count = entry().chapter.pageCount;
+                          return count ? t("detail.pageCount", { count }) : undefined;
+                        })()}
+                        trailing={
+                          selectMode() ? (
+                            <View class="flex-row items-center gap-2">
+                              {isCompleted() ? (
+                                <Badge label={t("detail.downloaded")} tone="success" />
+                              ) : null}
+                              {showRangeBtn() ? (
+                                <Button
+                                  testID={`detail-chapter-range-${entry().origIndex}`}
+                                  variant="ghost"
+                                  size="sm"
+                                  onPress={() => selectRangeTo(entry().origIndex)}
+                                >
+                                  {t("detail.selectRange")}
+                                </Button>
+                              ) : null}
+                              <Checkbox
+                                testID={`detail-chapter-select-${entry().origIndex}`}
+                                checked={checked()}
+                                accessibilityLabel={entry().chapter.title}
+                                onChange={() =>
+                                  toggleSelected(entry().chapter.id, entry().origIndex)
+                                }
+                              />
+                            </View>
+                          ) : (
+                            <View class="flex-row items-center gap-2">
+                              {hasTask() ? (
+                                <Badge
+                                  label={(() => {
+                                    const cur = task();
+                                    if (!cur) return "";
+                                    if (cur.status === "completed") return t("detail.downloaded");
+                                    if (cur.total > 0 && cur.status === "downloading") {
+                                      return `${cur.progress}/${cur.total}`;
+                                    }
+                                    return t(`settings.downloads.status.${cur.status}`);
+                                  })()}
+                                  tone={task() ? taskStatusTone(task()!.status) : "neutral"}
+                                />
+                              ) : (
+                                <Button
+                                  testID={`detail-chapter-download-${entry().origIndex}`}
+                                  variant="ghost"
+                                  size="sm"
+                                  leadingIcon="download"
+                                  onPress={() => void handleDownloadChapter(entry().chapter)}
+                                >
+                                  {t("detail.download")}
+                                </Button>
+                              )}
+                            </View>
+                          )
+                        }
+                        onPress={() => {
+                          if (selectMode()) {
+                            toggleSelected(entry().chapter.id, entry().origIndex);
+                            return;
+                          }
+                          if (detailItem().kind === "novel" && props.onOpenNovelReader) {
+                            props.onOpenNovelReader(detailItem(), chapters(), entry().origIndex);
+                          } else {
+                            props.onOpenMangaReader(detailItem(), chapters(), entry().origIndex, 0);
+                          }
+                        }}
+                      />
+                    </View>
+                  );
+                }}
+              </List>
             </Surface>
           </View>
         )}

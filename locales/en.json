@@ -170,6 +170,10 @@
     "downloadQueued": "Queued for offline download: %{title}",
     "downloadBatchQueued": "Queued %{count} items for offline download.",
     "chaptersHeading": "Chapters (%{count})",
+    "segmentLabel": "Chapter range",
+    "segmentAll": "All chapters",
+    "orderAsc": "Ascending",
+    "orderDesc": "Descending",
     "imagesHeading": "Images (%{count})",
     "pageCount": "%{count} pages",
     "noChapters": "No chapters available"

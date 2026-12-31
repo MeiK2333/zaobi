@@ -170,6 +170,10 @@
     "downloadQueued": "已加入离线下载队列：%{title}",
     "downloadBatchQueued": "已将 %{count} 项加入离线下载队列。",
     "chaptersHeading": "章节列表（%{count}）",
+    "segmentLabel": "章节分段",
+    "segmentAll": "全部章节",
+    "orderAsc": "正序",
+    "orderDesc": "倒序",
     "imagesHeading": "插画列表（%{count}）",
     "pageCount": "%{count} 页",
     "noChapters": "暂无可用章节"
