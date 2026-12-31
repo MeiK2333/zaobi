@@ -526,7 +526,7 @@ function isAdultConfirmation(html: string): boolean {
 
 /** AO3 continues past its adult-content warning through this query parameter. */
 function adultViewUrl(url: string, confirmed: boolean): string {
-  if (!confirmed) return url;
+  if (!confirmed || /[?&]view_adult=/.test(url)) return url;
   return `${url}${url.includes("?") ? "&" : "?"}view_adult=true`;
 }
 
@@ -1035,7 +1035,7 @@ function mergeChapterIndex(indexed: Chapter[], initial: Chapter[]): Chapter[] {
 export function createAo3Source(
   transport: HttpTransport = nativeHttpTransport,
 ): SourceAdapter {
-  async function fetchHtml(url: string, referer = `${SITE_BASE}/`): Promise<string> {
+  async function fetchPage(url: string, referer: string): Promise<{ html: string; url: string }> {
     const response = await transport.fetch({
       url,
       method: "GET",
@@ -1045,7 +1045,28 @@ export function createAo3Source(
     if (response.status < 200 || response.status >= 300) {
       throw new Error(`HTTP ${response.status} from ${url}`);
     }
-    return response.bodyText;
+    return { html: response.bodyText, url: response.url };
+  }
+
+  async function fetchHtml(url: string, referer = `${SITE_BASE}/`): Promise<string> {
+    return (await fetchPage(url, referer)).html;
+  }
+
+  /**
+   * Fetch a page that AO3 can gate behind adult-content confirmation.
+   *
+   * A confirmed work page redirects to its first chapter without keeping the
+   * `view_adult` parameter. Retry the final address once so the redirect does not
+   * present the warning again even though the user already confirmed.
+   */
+  async function fetchGatedHtml(url: string, referer: string, confirmed: boolean): Promise<string> {
+    const requestedUrl = adultViewUrl(url, confirmed);
+    const page = await fetchPage(requestedUrl, referer);
+    if (!confirmed || !isAdultConfirmation(page.html)) return page.html;
+
+    const finalUrl = adultViewUrl(page.url, true);
+    if (finalUrl === requestedUrl) return page.html;
+    return (await fetchPage(finalUrl, referer)).html;
   }
 
   function listPage(html: string, page: number): PageResult<MediaItem> {
@@ -1060,7 +1081,7 @@ export function createAo3Source(
 
   async function fetchChapterIndex(workId: string, confirmed: boolean): Promise<Chapter[]> {
     const workUrl = `${SITE_BASE}/works/${workId}`;
-    let html = await fetchHtml(adultViewUrl(`${workUrl}/navigate`, confirmed), workUrl);
+    let html = await fetchGatedHtml(`${workUrl}/navigate`, workUrl, confirmed);
     if (isAdultConfirmation(html)) return [];
 
     const chunks: Chapter[][] = [];
@@ -1074,10 +1095,7 @@ export function createAo3Source(
       chunks.push(chapters);
       if (nextPageHref(html) === undefined) break;
       try {
-        html = await fetchHtml(
-          adultViewUrl(`${workUrl}/navigate?page=${page + 1}`, confirmed),
-          workUrl,
-        );
+        html = await fetchGatedHtml(`${workUrl}/navigate?page=${page + 1}`, workUrl, confirmed);
       } catch {
         break;
       }
@@ -1133,7 +1151,7 @@ export function createAo3Source(
       }
       const confirmed = options?.adultContentConfirmed === true;
       const workUrl = `${SITE_BASE}/works/${workId}`;
-      const detailHtml = await fetchHtml(adultViewUrl(workUrl, confirmed));
+      const detailHtml = await fetchGatedHtml(workUrl, `${SITE_BASE}/`, confirmed);
       if (isAdultConfirmation(detailHtml)) throw adultContentError();
       if (!/id="workskin"/.test(detailHtml)) {
         throw new Error(`Unexpected AO3 work page for ${workId}`);
@@ -1166,7 +1184,7 @@ export function createAo3Source(
       const chapterId = match[2];
       const workUrl = `${SITE_BASE}/works/${workId}`;
       const url = chapterId ? `${workUrl}/chapters/${chapterId}` : workUrl;
-      const html = await fetchHtml(adultViewUrl(url, confirmed), workUrl);
+      const html = await fetchGatedHtml(url, workUrl, confirmed);
       if (isAdultConfirmation(html)) throw adultContentError();
       const blocks = parseAo3ContentHtml(html, chapterId);
       if (blocks.length === 0) throw emptyContentError();

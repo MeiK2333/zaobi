@@ -563,6 +563,48 @@ test("AO3 follows adult confirmation only when the caller confirms", async () =>
   }
 });
 
+test("AO3 keeps a confirmed detail after the work page redirects to its first chapter", async () => {
+  const requested: string[] = [];
+  const transport: HttpTransport = {
+    async fetch(req) {
+      requested.push(req.url);
+      if (req.url === "https://archiveofourown.org/works/97880056?view_adult=true") {
+        return {
+          url: "https://archiveofourown.org/works/97880056/chapters/261944521",
+          status: 200,
+          headers: {},
+          bodyText: ao3AdultWarningHtml,
+        };
+      }
+      if (
+        req.url ===
+        "https://archiveofourown.org/works/97880056/chapters/261944521?view_adult=true"
+      ) {
+        return { url: req.url, status: 200, headers: {}, bodyText: ao3WorkDetailHtml };
+      }
+      if (req.url === "https://archiveofourown.org/works/97880056/navigate?view_adult=true") {
+        return { url: req.url, status: 200, headers: {}, bodyText: ao3NavigateHtml };
+      }
+      return { url: req.url, status: 404, headers: {}, bodyText: "" };
+    },
+  };
+  const source = createAo3Source(transport);
+
+  const detail = await source.getDetail("97880056", { adultContentConfirmed: true });
+
+  expect(detail.item.title).toBe("Cats have nine lives");
+  expect(detail.chapters?.map((chapter) => chapter.externalId)).toEqual([
+    "97880056/261944521",
+    "97880056/264355316",
+    "97880056/265317831",
+  ]);
+  expect(requested).toEqual([
+    "https://archiveofourown.org/works/97880056?view_adult=true",
+    "https://archiveofourown.org/works/97880056/chapters/261944521?view_adult=true",
+    "https://archiveofourown.org/works/97880056/navigate?view_adult=true",
+  ]);
+});
+
 test("AO3 rejects malformed work and chapter identifiers before requesting", async () => {
   const { transport, requested } = transportFor(() => ao3WorkDetailHtml);
   const source = createAo3Source(transport);
