@@ -4,8 +4,17 @@ import { createPixivSource } from "./illustration/pixiv";
 import { createJmSource } from "./manga/jm";
 import { createMangaCopySource } from "./manga/mangacopy";
 import { createManhuaguiSource } from "./manga/manhuagui";
+import { createAsianfanficsSource } from "./novel/asianfanfics";
+import { createAo3Source } from "./novel/ao3";
 import { createBanshanrenSource } from "./novel/banshanren";
+import { createBiquge365Source } from "./novel/biquge365";
+import { createD8zwSource } from "./novel/d8zw";
+import { createDingdianXiaoshuoSource } from "./novel/dingdian_xiaoshuo";
+import { createDushu96Source } from "./novel/dushu96";
 import { createPixivNovelSource } from "./novel/pixivNovel";
+import { createRoyalroadSource } from "./novel/royalroad";
+import { createWuxiaworldSource } from "./novel/wuxiaworld";
+import { createXbiqugeInfoSource } from "./novel/xbiquge_info";
 import type { SourceAdapter } from "./types";
 
 const BUILTIN_SOURCES: SourceAdapter[] = [
@@ -15,6 +24,15 @@ const BUILTIN_SOURCES: SourceAdapter[] = [
   createPixivSource(),
   createPixivNovelSource(),
   createBanshanrenSource(),
+  createD8zwSource(),
+  createXbiqugeInfoSource(),
+  createBiquge365Source(),
+  createDushu96Source(),
+  createDingdianXiaoshuoSource(),
+  createAsianfanficsSource(),
+  createAo3Source(),
+  createWuxiaworldSource(),
+  createRoyalroadSource(),
 ];
 
 const _version = signal(0);

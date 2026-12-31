@@ -22,6 +22,15 @@ function layoutNodeContainsImage(node: LayoutTreeNode): boolean {
   return node.type === "image" || node.children.some(layoutNodeContainsImage);
 }
 
+function collectSiteNodes(nodes: LayoutTreeNode[]): LayoutTreeNode[] {
+  const result: LayoutTreeNode[] = [];
+  for (const node of nodes) {
+    if (node.testID?.startsWith("site-")) result.push(node);
+    result.push(...collectSiteNodes(node.children));
+  }
+  return result;
+}
+
 const ZH_STAGES = [
   "正在初始化…",
   "正在连接初始服务器…",
@@ -699,11 +708,18 @@ test("Home keeps a short last row in the same columns", async () => {
   const app = await open("./test/discover_persist.fixture.tsx", {
     platform: "macos", width: 1200, height: 800, locale: "zh-CN",
   });
-  const first = app.layout("id:site-mangacopy")!;
-  const last = app.layout("id:site-mock-slow")!;
-  expect(last.x).toBe(first.x);
-  expect(last.y).toBeGreaterThan(first.y);
-  expect(Math.abs(last.width - first.width)).toBeLessThanOrEqual(1);
+  const sites = collectSiteNodes(app.layoutTree());
+  const firstRowY = Math.min(...sites.map((site) => site.frame.y));
+  const lastRowY = Math.max(...sites.map((site) => site.frame.y));
+  const firstRow = sites.filter((site) => Math.abs(site.frame.y - firstRowY) < 1);
+  const lastRow = sites.filter((site) => Math.abs(site.frame.y - lastRowY) < 1);
+
+  expect(firstRow.length).toBeGreaterThan(1);
+  expect(lastRow.length).toBeLessThan(firstRow.length);
+  for (const site of lastRow) {
+    expect(firstRow.some((first) => Math.abs(first.frame.x - site.frame.x) < 1)).toBe(true);
+    expect(Math.abs(site.frame.width - firstRow[0].frame.width)).toBeLessThanOrEqual(1);
+  }
 });
 
 test("Home shows each platform's own icon in desktop and mobile lists", async () => {
