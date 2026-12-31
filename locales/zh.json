@@ -14,8 +14,8 @@
   },
   "network": {
     "status": {
-      "strict": "严格加密",
-      "partial": "基础加密",
+      "strict": "严格模式",
+      "partial": "混合模式",
       "direct": "直连",
       "description": {
         "strict": "你的运营商将无法看到你访问的站点，但部分不支持的站点将会无法访问",

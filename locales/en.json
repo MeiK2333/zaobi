@@ -14,8 +14,8 @@
   },
   "network": {
     "status": {
-      "strict": "Strict encryption",
-      "partial": "Basic encryption",
+      "strict": "Strict mode",
+      "partial": "Mixed mode",
       "direct": "Direct",
       "description": {
         "strict": "Your ISP cannot see which sites you visit, but some unsupported sites may be unavailable",

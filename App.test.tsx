@@ -42,7 +42,7 @@ for (const colorScheme of ["light", "dark"] as const) {
       await app.clock!.runFor(600);
     }
 
-    expect(app.texts()).toContain("严格加密");
+    expect(app.texts()).toContain("严格模式");
     expect(app.texts()).toContain("发现");
     expect(app.texts()).toContain("书架");
     expect(app.texts()).toContain("历史");
@@ -63,8 +63,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 
     await app.press("id:nav-settings");
     expect(app.texts()).toContain("网络连接");
-    expect(app.texts()).toContain("严格加密");
-    expect(app.texts()).toContain("基础加密");
+    expect(app.texts()).toContain("严格模式");
+    expect(app.texts()).toContain("混合模式");
     expect(app.texts()).toContain("直连");
     await app.press("id:settings-mode-partial");
     expect(app.texts()).toContain("你的运营商有可能看到你访问的站点");
@@ -97,7 +97,7 @@ test("4-stage ECH startup renders in English for en-US locale", async () => {
     await app.clock!.runFor(600);
   }
 
-  expect(app.texts()).toContain("Strict encryption");
+  expect(app.texts()).toContain("Strict mode");
   expect(app.texts()).toContain("Discover");
 });
 
@@ -117,7 +117,7 @@ test("startup failure shows error and recovers on retry", async () => {
 
   await app.press("id:startup-retry");
   await app.clock!.runFor(2400);
-  expect(app.texts()).toContain("严格加密");
+  expect(app.texts()).toContain("严格模式");
 });
 
 test("startup failure allows skipping to direct mode", async () => {
@@ -152,7 +152,7 @@ test("fast backend stages still respect minimum display time per step", async ()
     await app.clock!.runFor(320);
   }
 
-  expect(app.texts()).toContain("严格加密");
+  expect(app.texts()).toContain("严格模式");
 });
 
 test("narrow viewport renders compact bottom navigation shell", async () => {
