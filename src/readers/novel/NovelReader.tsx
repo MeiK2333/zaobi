@@ -9,8 +9,8 @@ import { getSource } from "../../sources/registry";
 import {
   ADULT_CONTENT_CONFIRMATION,
   NOVEL_CONTENT_EMPTY,
-  sourceErrorCode,
 } from "../../sources/types";
+import { requestErrorCode, requestErrorMessage } from "../../core/errors";
 import { Button, Dialog, Empty, Separator, Sheet, Spinner, Toggle, ToggleGroup } from "../../ui";
 
 export interface NovelReaderProps {
@@ -96,8 +96,8 @@ export function NovelReader(props: NovelReaderProps) {
     } catch (err) {
       if (run !== loadRunId) return;
       error.set({
-        message: err instanceof Error ? err.message : String(err),
-        code: sourceErrorCode(err),
+        message: requestErrorMessage(err),
+        code: requestErrorCode(err),
       });
     } finally {
       if (run === loadRunId) loading.set(false);

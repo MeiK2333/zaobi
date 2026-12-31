@@ -665,19 +665,25 @@ impl HttpClient {
                     Ok(response) => return Ok(response),
                     Err(error) if is_tls_fallback_error(&error) => {
                         if let Some(no_sni) = no_sni_client.as_ref() {
-                            return self.try_no_sni(url, &host, no_sni, &build).await;
+                            return self
+                                .try_no_sni(&host, no_sni, &build)
+                                .await
+                                .map_err(|error| strict_mode_error(url, error));
                         }
-                        return Err(network_error(url, error));
+                        return Err(strict_mode_error(url, error));
                     }
                     Err(error) => return Err(network_error(url, error)),
                 }
             }
             if let Some(no_sni) = no_sni_client.as_ref() {
-                return self.try_no_sni(url, &host, no_sni, &build).await;
+                return self
+                    .try_no_sni(&host, no_sni, &build)
+                    .await
+                    .map_err(|error| strict_mode_error(url, error));
             }
-            return Err(NativeError::Network {
+            return Err(NativeError::StrictModeBlocked {
                 url: url.to_string(),
-                reason: "strict encryption requires ECH or No-SNI support".into(),
+                reason: "strict mode requires ECH or No-SNI support".into(),
             });
         }
 
@@ -690,7 +696,10 @@ impl HttpClient {
                     Err(error) if is_tls_fallback_error(&error) => {
                         self.clear_tls_fallback(&host);
                         if let Some(no_sni) = no_sni_client.as_ref() {
-                            return self.try_no_sni(url, &host, no_sni, &build).await;
+                            return self
+                                .try_no_sni(&host, no_sni, &build)
+                                .await
+                                .map_err(|error| network_error(url, error));
                         }
                         return Err(network_error(url, error));
                     }
@@ -731,7 +740,9 @@ impl HttpClient {
             }
             Err(error) if is_tls_fallback_error(&error) => {
                 if let Some(no_sni) = no_sni_client.as_ref() {
-                    self.try_no_sni(url, &host, no_sni, &build).await
+                    self.try_no_sni(&host, no_sni, &build)
+                        .await
+                        .map_err(|error| network_error(url, error))
                 } else {
                     Err(network_error(url, error))
                 }
@@ -742,21 +753,16 @@ impl HttpClient {
 
     async fn try_no_sni<F>(
         &self,
-        url: &Url,
         host: &str,
         no_sni: &reqwest::Client,
         build: &F,
-    ) -> Result<reqwest::Response>
+    ) -> std::result::Result<reqwest::Response, reqwest::Error>
     where
         F: Fn(&reqwest::Client) -> reqwest::RequestBuilder,
     {
-        match build(no_sni).send().await {
-            Ok(response) => {
-                let _ = self.cache_tls_fallback(host, TlsFallback::NoSni);
-                Ok(response)
-            }
-            Err(error) => Err(network_error(url, error)),
-        }
+        let response = build(no_sni).send().await?;
+        let _ = self.cache_tls_fallback(host, TlsFallback::NoSni);
+        Ok(response)
     }
 
     async fn refresh_ech_if_due(&self) {
@@ -1035,6 +1041,13 @@ fn is_tls_fallback_error(error: &reqwest::Error) -> bool {
 
 fn network_error(url: &Url, error: reqwest::Error) -> NativeError {
     NativeError::Network {
+        url: url.to_string(),
+        reason: error.to_string(),
+    }
+}
+
+fn strict_mode_error(url: &Url, error: reqwest::Error) -> NativeError {
+    NativeError::StrictModeBlocked {
         url: url.to_string(),
         reason: error.to_string(),
     }

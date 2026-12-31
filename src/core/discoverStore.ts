@@ -1,4 +1,5 @@
 import { batch, signal } from "nsh";
+import { requestErrorMessage } from "./errors";
 import { getSource } from "../sources/registry";
 import type { BrowseTab, SearchOrder } from "../sources/types";
 import type { MediaItem } from "./types";
@@ -75,7 +76,7 @@ function createDiscoverStore(sourceId: string) {
       if (currentRun !== runId) return;
       failedCursor = page;
       batch(() => {
-        error.set(err instanceof Error ? err.message : String(err));
+        error.set(requestErrorMessage(err));
         status.set("error");
       });
     }

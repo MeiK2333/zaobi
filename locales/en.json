@@ -22,6 +22,9 @@
         "partial": "Encrypts supported connections, but some unsupported connections may be blocked",
         "direct": "Requests may be intercepted or tampered with"
       }
+    },
+    "error": {
+      "strictModeBlocked": "Strict mode cannot reach this site. It only allows the encrypted connections it supports; switch to Mixed mode or Direct in Settings and try again."
     }
   },
   "ui": {

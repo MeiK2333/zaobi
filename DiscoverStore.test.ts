@@ -1,5 +1,7 @@
 import { expect, open, test } from "nsh/test";
+import { setLocale } from "nsh/i18n";
 import { discoverStore, invalidatePixivSearch, resetDiscoverStore } from "./src/core/discoverStore";
+import { STRICT_MODE_BLOCKED } from "./src/core/errors";
 import type { MediaItem } from "./src/core/types";
 import { registerSource } from "./src/sources/registry";
 import type { SourceAdapter } from "./src/sources/types";
@@ -108,6 +110,24 @@ test("Pixiv search changes invalidate both sections, not rankings, and reject la
   expect(art.items()).toEqual([]);
   await novels.activate();
   expect(novels.items()[0].title).toBe("novel");
+});
+
+test("Strict-mode failures explain the mode instead of showing the native error", async () => {
+  resetDiscoverStore();
+  setLocale("zh-CN");
+  const store = mockSource("strict", async () => {
+    const error = new Error(
+      "network request to https://www.dingdian-xiaoshuo.com/ failed: error sending request for url",
+    ) as Error & { code: string };
+    error.code = STRICT_MODE_BLOCKED;
+    throw error;
+  });
+  store.setDraft("novel");
+  await store.submit();
+
+  expect(store.error()).toBe(
+    "严格模式下无法访问这个站点。该模式只允许它支持的加密连接，可在设置中切换到混合模式或直连后重试。",
+  );
 });
 
 test("Mounted Pixiv search keeps its sort and reloads the submitted query after switching sites", async () => {

@@ -1,5 +1,6 @@
 import { Scroll, signal, Text, View, windowSize } from "nsh";
 import { MediaGrid } from "../components/MediaCard";
+import { requestErrorMessage } from "../core/errors";
 import { t } from "../core/i18n";
 import type { MediaItem, NamedRef } from "../core/types";
 import { getSource } from "../sources/registry";
@@ -43,7 +44,7 @@ export function AuthorTagPage(props: AuthorTagPageProps) {
       nextCursor.set(page.nextCursor);
     } catch (err) {
       if (current !== runId) return;
-      error.set(err instanceof Error ? err.message : String(err));
+      error.set(requestErrorMessage(err));
     } finally {
       if (current === runId) loading.set(false);
     }

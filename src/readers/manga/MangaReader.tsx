@@ -1,6 +1,7 @@
 import { computed, effect, List, Scroll, signal, Text, View } from "nsh";
 import { CachedImage } from "../../components/CachedImage";
 import { ImageCache } from "../../core/bridge";
+import { requestErrorMessage } from "../../core/errors";
 import { t } from "../../core/i18n";
 import { readerSettings, recordReadHistory, updateReaderSettings } from "../../core/store";
 import type { Chapter, ImageAsset, MangaReadMode, MediaItem } from "../../core/types";
@@ -69,7 +70,7 @@ export function MangaReader(props: MangaReaderProps) {
       }
     } catch (err) {
       if (run !== loadRunId) return;
-      error.set(err instanceof Error ? err.message : String(err));
+      error.set(requestErrorMessage(err));
     } finally {
       if (run === loadRunId) loading.set(false);
     }

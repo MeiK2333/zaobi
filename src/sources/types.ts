@@ -1,4 +1,5 @@
 import { Http, type HttpFetchRequest, type HttpFetchResponse } from "../core/bridge";
+import { requestErrorCode } from "../core/errors";
 import type { Chapter, ImageAsset, MediaItem, MediaKind, NovelBlock } from "../core/types";
 
 export interface HttpTransport {
@@ -36,11 +37,7 @@ export interface SourceRequestOptions {
 }
 
 /** Read the stable failure code a source attached to an error, if any. */
-export function sourceErrorCode(error: unknown): string | undefined {
-  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
-  const code = (error as { code?: unknown }).code;
-  return typeof code === "string" ? code : undefined;
-}
+export const sourceErrorCode = requestErrorCode;
 
 export interface SourceAdapter {
   readonly id: string;

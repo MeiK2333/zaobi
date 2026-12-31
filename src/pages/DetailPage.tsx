@@ -3,6 +3,7 @@ import { AdultContentNotice } from "../components/AdultContentNotice";
 import { CachedImage } from "../components/CachedImage";
 import { confirmAdultContent, isAdultContentConfirmed } from "../core/adultContent";
 import { ImageCache } from "../core/bridge";
+import { requestErrorCode, requestErrorMessage } from "../core/errors";
 import { t } from "../core/i18n";
 import {
   enqueueDownloadTask,
@@ -13,7 +14,7 @@ import {
 import type { Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
 import { getSource } from "../sources/registry";
 import { rewritePixivImageUrl } from "../sources/pixivImage";
-import { ADULT_CONTENT_CONFIRMATION, sourceErrorCode } from "../sources/types";
+import { ADULT_CONTENT_CONFIRMATION } from "../sources/types";
 import { Badge, Button, Empty, ListItem, Separator, Spinner, Surface } from "../ui";
 
 export interface DetailPageProps {
@@ -56,9 +57,9 @@ export function DetailPage(props: DetailPageProps) {
       images.set(result.images ?? []);
     } catch (err) {
       if (current !== runId) return;
-      const code = sourceErrorCode(err);
+      const code = requestErrorCode(err);
       error.set({
-        message: err instanceof Error ? err.message : String(err),
+        message: requestErrorMessage(err),
         code,
       });
     } finally {
@@ -91,8 +92,8 @@ export function DetailPage(props: DetailPageProps) {
       downloadNotice.set(t("detail.downloadQueued", { title: chapter.title }));
     } catch (err) {
       error.set({
-        message: err instanceof Error ? err.message : String(err),
-        code: sourceErrorCode(err),
+        message: requestErrorMessage(err),
+        code: requestErrorCode(err),
       });
     }
   }
@@ -116,8 +117,8 @@ export function DetailPage(props: DetailPageProps) {
       downloadNotice.set(t("detail.downloadQueued", { title: detailItem().title }));
     } catch (err) {
       error.set({
-        message: err instanceof Error ? err.message : String(err),
-        code: sourceErrorCode(err),
+        message: requestErrorMessage(err),
+        code: requestErrorCode(err),
       });
     }
   }
