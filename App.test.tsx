@@ -845,6 +845,43 @@ test("Discover list preserves loaded items after entering DetailPage and pressin
   expect(app.texts()).toContain("加载中");
 });
 
+test("adult-content gate on a work is confirmed explicitly and remembered for the reader", async () => {
+  const app = await open("./test/adult_content.fixture.tsx", {
+    width: 1024,
+    height: 768,
+    locale: "zh-CN",
+  });
+
+  await app.press("role:button[Mock Adult]");
+  await app.press("id:media-card-mock-adult:book-1");
+  expect(app.texts()).toContain("需要确认成人内容");
+  expect(app.shows("role:button[确认并继续]")).toBe(true);
+  expect(app.shows("role:button[重试]")).toBe(false);
+
+  await app.press("role:button[确认并继续]");
+  expect(app.texts()).toContain("Detail Gated Work");
+  expect(app.texts()).toContain("Chapter 1");
+
+  await app.press("id:detail-start-reading");
+  expect(app.texts()).toContain("Confirmed chapter body");
+});
+
+test("adult-content gate on a chapter can be confirmed inside the novel reader", async () => {
+  const app = await open("./test/adult_content.fixture.tsx", {
+    width: 1024,
+    height: 768,
+    locale: "zh-CN",
+  });
+
+  await app.press("role:button[Mock Adult]");
+  await app.press("id:media-card-mock-adult:book-2");
+  await app.press("id:detail-start-reading");
+  expect(app.texts()).toContain("需要确认成人内容");
+
+  await app.press("role:button[确认并继续]");
+  expect(app.texts()).toContain("Confirmed chapter body");
+});
+
 test("Manhuagui source adapter parses rank, detail chapters, and LZString packed pages", async () => {
   const mockTransport: HttpTransport = {
     async fetch(req) {

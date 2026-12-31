@@ -41,6 +41,11 @@
     "openGallery": "UI gallery",
     "openSpike": "Image pipeline spike"
   },
+  "adultContent": {
+    "title": "Adult content confirmation required",
+    "description": "%{source} says this work may contain adult content. After you confirm, it opens without asking again for the rest of this session.",
+    "confirm": "Continue"
+  },
   "site": {
     "title": "Platforms",
     "all": "All platforms",

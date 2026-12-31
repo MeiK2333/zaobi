@@ -1,5 +1,6 @@
 import type { Chapter, MediaItem, MediaKind, NamedRef, NovelBlock } from "../../core/types";
 import {
+  ADULT_CONTENT_CONFIRMATION,
   DEFAULT_USER_AGENT,
   NOVEL_CONTENT_EMPTY,
   nativeHttpTransport,
@@ -22,7 +23,7 @@ const AO3_HEADERS: Record<string, string> = {
 };
 
 /** AO3 serves public work pages behind an explicit adult-content confirmation. */
-export const AO3_ADULT_CONTENT = "ERR_AO3_ADULT_CONTENT";
+export const AO3_ADULT_CONTENT = ADULT_CONTENT_CONFIRMATION;
 
 const NAMED_ENTITIES: Record<string, string> = {
   amp: "&",
@@ -523,10 +524,16 @@ function isAdultConfirmation(html: string): boolean {
   );
 }
 
+/** AO3 continues past its adult-content warning through this query parameter. */
+function adultViewUrl(url: string, confirmed: boolean): string {
+  if (!confirmed) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}view_adult=true`;
+}
+
 function adultContentError(): Error {
-  const error = new Error(
-    "AO3 requires adult content confirmation for this work. Open AO3 to confirm it, then retry.",
-  ) as Error & { code: string };
+  const error = new Error("AO3 requires adult content confirmation for this work.") as Error & {
+    code: string;
+  };
   error.code = AO3_ADULT_CONTENT;
   return error;
 }
@@ -1051,9 +1058,9 @@ export function createAo3Source(
     };
   }
 
-  async function fetchChapterIndex(workId: string): Promise<Chapter[]> {
+  async function fetchChapterIndex(workId: string, confirmed: boolean): Promise<Chapter[]> {
     const workUrl = `${SITE_BASE}/works/${workId}`;
-    let html = await fetchHtml(`${workUrl}/navigate`, workUrl);
+    let html = await fetchHtml(adultViewUrl(`${workUrl}/navigate`, confirmed), workUrl);
     if (isAdultConfirmation(html)) return [];
 
     const chunks: Chapter[][] = [];
@@ -1067,7 +1074,10 @@ export function createAo3Source(
       chunks.push(chapters);
       if (nextPageHref(html) === undefined) break;
       try {
-        html = await fetchHtml(`${workUrl}/navigate?page=${page + 1}`, workUrl);
+        html = await fetchHtml(
+          adultViewUrl(`${workUrl}/navigate?page=${page + 1}`, confirmed),
+          workUrl,
+        );
       } catch {
         break;
       }
@@ -1116,13 +1126,14 @@ export function createAo3Source(
       return listPage(await fetchHtml(url), page);
     },
 
-    async getDetail(externalId): Promise<MediaDetailResult> {
+    async getDetail(externalId, options): Promise<MediaDetailResult> {
       const workId = externalId.trim();
       if (!/^\d+$/.test(workId)) {
         throw new Error(`Invalid AO3 work id: ${externalId}`);
       }
+      const confirmed = options?.adultContentConfirmed === true;
       const workUrl = `${SITE_BASE}/works/${workId}`;
-      const detailHtml = await fetchHtml(workUrl);
+      const detailHtml = await fetchHtml(adultViewUrl(workUrl, confirmed));
       if (isAdultConfirmation(detailHtml)) throw adultContentError();
       if (!/id="workskin"/.test(detailHtml)) {
         throw new Error(`Unexpected AO3 work page for ${workId}`);
@@ -1136,7 +1147,7 @@ export function createAo3Source(
       let chapters = parsed.chapters;
       if ((parsed.chapterCount ?? 0) > 1 || chapters.length > 1) {
         try {
-          chapters = mergeChapterIndex(await fetchChapterIndex(workId), chapters);
+          chapters = mergeChapterIndex(await fetchChapterIndex(workId, confirmed), chapters);
         } catch {
           // Keep the chapter selection shown on the work page when the full index is unavailable.
         }
@@ -1144,17 +1155,18 @@ export function createAo3Source(
       return { item: parsed.item, chapters };
     },
 
-    async getNovelContent(chapterExternalId) {
+    async getNovelContent(chapterExternalId, options): Promise<NovelBlock[]> {
       const trimmed = chapterExternalId.trim();
       const match = trimmed.match(/^(\d+)(?:\/(\d+))?$/);
       if (!match) {
         throw new Error(`Invalid AO3 chapter id: ${chapterExternalId}`);
       }
+      const confirmed = options?.adultContentConfirmed === true;
       const workId = match[1];
       const chapterId = match[2];
       const workUrl = `${SITE_BASE}/works/${workId}`;
       const url = chapterId ? `${workUrl}/chapters/${chapterId}` : workUrl;
-      const html = await fetchHtml(url, workUrl);
+      const html = await fetchHtml(adultViewUrl(url, confirmed), workUrl);
       if (isAdultConfirmation(html)) throw adultContentError();
       const blocks = parseAo3ContentHtml(html, chapterId);
       if (blocks.length === 0) throw emptyContentError();

@@ -41,6 +41,11 @@
     "openGallery": "UI 组件库",
     "openSpike": "图片管线验证"
   },
+  "adultContent": {
+    "title": "需要确认成人内容",
+    "description": "%{source} 提示这部作品可能包含成人内容。确认后，本次运行期间将直接打开此作品。",
+    "confirm": "确认并继续"
+  },
   "site": {
     "title": "平台",
     "all": "全部平台",

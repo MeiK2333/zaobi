@@ -1,10 +1,16 @@
 import { computed, Scroll, signal, Text, View } from "nsh";
+import { AdultContentNotice } from "../../components/AdultContentNotice";
 import { CachedImage } from "../../components/CachedImage";
+import { confirmAdultContent, isAdultContentConfirmed } from "../../core/adultContent";
 import { t } from "../../core/i18n";
 import { readerSettings, recordReadHistory, updateReaderSettings } from "../../core/store";
 import type { Chapter, MediaItem, NovelBlock, NovelTheme } from "../../core/types";
 import { getSource } from "../../sources/registry";
-import { NOVEL_CONTENT_EMPTY } from "../../sources/types";
+import {
+  ADULT_CONTENT_CONFIRMATION,
+  NOVEL_CONTENT_EMPTY,
+  sourceErrorCode,
+} from "../../sources/types";
 import { Button, Dialog, Empty, Separator, Sheet, Spinner, Toggle, ToggleGroup } from "../../ui";
 
 export interface NovelReaderProps {
@@ -20,15 +26,21 @@ export function NovelReader(props: NovelReaderProps) {
   const chapterIndex = signal(props.initialChapterIndex);
   const blocks = signal<NovelBlock[]>(props.preloadedBlocks ?? []);
   const loading = signal(!props.preloadedBlocks);
-  const error = signal<string | null>(null);
+  const error = signal<{ message: string; code?: string } | null>(null);
   const settingsOpen = signal(false);
   const previewImageUrl = signal<string | null>(null);
   let loadRunId = 0;
 
   const currentChapter = computed(() => props.chapters[chapterIndex()]);
   const settings = computed(() => readerSettings());
+  const sourceName = computed(() => getSource(props.item.sourceId)?.name ?? props.item.sourceId);
+  const adultConfirmationRequired = computed(
+    () => error()?.code === ADULT_CONTENT_CONFIRMATION,
+  );
   const errorText = computed(() =>
-    error() === NOVEL_CONTENT_EMPTY ? t("reader.novel.contentUnavailable") : (error() ?? ""),
+    error()?.code === NOVEL_CONTENT_EMPTY
+      ? t("reader.novel.contentUnavailable")
+      : (error()?.message ?? ""),
   );
 
   const surfaceClass = computed(() => {
@@ -61,7 +73,7 @@ export function NovelReader(props: NovelReaderProps) {
 
     const source = getSource(props.item.sourceId);
     if (!source?.getNovelContent) {
-      error.set(t("reader.unsupportedSource"));
+      error.set({ message: t("reader.unsupportedSource") });
       loading.set(false);
       return;
     }
@@ -70,7 +82,9 @@ export function NovelReader(props: NovelReaderProps) {
     loading.set(true);
     error.set(null);
     try {
-      const content = await source.getNovelContent(ch.externalId);
+      const content = await source.getNovelContent(ch.externalId, {
+        adultContentConfirmed: isAdultContentConfirmed(props.item.id),
+      });
       if (run !== loadRunId) return;
       blocks.set(content);
       void recordReadHistory({
@@ -81,7 +95,10 @@ export function NovelReader(props: NovelReaderProps) {
       }).catch(() => undefined);
     } catch (err) {
       if (run !== loadRunId) return;
-      error.set(err instanceof Error ? err.message : String(err));
+      error.set({
+        message: err instanceof Error ? err.message : String(err),
+        code: sourceErrorCode(err),
+      });
     } finally {
       if (run === loadRunId) loading.set(false);
     }
@@ -91,6 +108,11 @@ export function NovelReader(props: NovelReaderProps) {
     if (nextIdx < 0 || nextIdx >= props.chapters.length) return;
     chapterIndex.set(nextIdx);
     void loadChapter(nextIdx);
+  }
+
+  function handleConfirmAdultContent() {
+    confirmAdultContent(props.item.id);
+    void loadChapter(chapterIndex());
   }
 
   function adjustFontSize(delta: number) {
@@ -146,16 +168,20 @@ export function NovelReader(props: NovelReaderProps) {
           <Text class="text-sm text-muted-foreground">{t("ui.spinner.loading")}</Text>
         </View>
       ) : error() ? (
-        <Empty
-          icon="alert-circle"
-          title={t("reader.loadFailed")}
-              description={errorText()}
-          action={
-            <Button variant="outline" onPress={() => void loadChapter(chapterIndex())}>
-              {t("startup.action.retry")}
-            </Button>
-          }
-        />
+        adultConfirmationRequired() ? (
+          <AdultContentNotice sourceName={sourceName()} onConfirm={handleConfirmAdultContent} />
+        ) : (
+          <Empty
+            icon="alert-circle"
+            title={t("reader.loadFailed")}
+            description={errorText()}
+            action={
+              <Button variant="outline" onPress={() => void loadChapter(chapterIndex())}>
+                {t("startup.action.retry")}
+              </Button>
+            }
+          />
+        )
       ) : (
         <Scroll
           testID="novel-scroll"

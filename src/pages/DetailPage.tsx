@@ -1,5 +1,7 @@
 import { computed, List, Scroll, signal, Text, View, windowSize } from "nsh";
+import { AdultContentNotice } from "../components/AdultContentNotice";
 import { CachedImage } from "../components/CachedImage";
+import { confirmAdultContent, isAdultContentConfirmed } from "../core/adultContent";
 import { ImageCache } from "../core/bridge";
 import { t } from "../core/i18n";
 import {
@@ -11,6 +13,7 @@ import {
 import type { Chapter, ImageAsset, MediaItem, NamedRef } from "../core/types";
 import { getSource } from "../sources/registry";
 import { rewritePixivImageUrl } from "../sources/pixivImage";
+import { ADULT_CONTENT_CONFIRMATION, sourceErrorCode } from "../sources/types";
 import { Badge, Button, Empty, ListItem, Separator, Spinner, Surface } from "../ui";
 
 export interface DetailPageProps {
@@ -28,9 +31,10 @@ export function DetailPage(props: DetailPageProps) {
   const chapters = signal<Chapter[]>([]);
   const images = signal<ImageAsset[]>([]);
   const loading = signal(true);
-  const error = signal<string | null>(null);
+  const error = signal<{ message: string; code?: string } | null>(null);
   const downloadNotice = signal<string | null>(null);
   const source = computed(() => getSource(detailItem().sourceId));
+  const adultConfirmationRequired = computed(() => error()?.code === ADULT_CONTENT_CONFIRMATION);
   let runId = 0;
 
   async function loadDetail() {
@@ -43,17 +47,28 @@ export function DetailPage(props: DetailPageProps) {
     loading.set(true);
     error.set(null);
     try {
-      const result = await source.getDetail(props.item.externalId);
+      const result = await source.getDetail(props.item.externalId, {
+        adultContentConfirmed: isAdultContentConfirmed(detailItem().id),
+      });
       if (current !== runId) return;
       detailItem.set(result.item);
       chapters.set(result.chapters ?? []);
       images.set(result.images ?? []);
     } catch (err) {
       if (current !== runId) return;
-      error.set(err instanceof Error ? err.message : String(err));
+      const code = sourceErrorCode(err);
+      error.set({
+        message: err instanceof Error ? err.message : String(err),
+        code,
+      });
     } finally {
       if (current === runId) loading.set(false);
     }
+  }
+
+  function handleConfirmAdultContent() {
+    confirmAdultContent(detailItem().id);
+    void loadDetail();
   }
 
   async function handleDownloadChapter(chapter: Chapter) {
@@ -75,7 +90,10 @@ export function DetailPage(props: DetailPageProps) {
       });
       downloadNotice.set(t("detail.downloadQueued", { title: chapter.title }));
     } catch (err) {
-      error.set(err instanceof Error ? err.message : String(err));
+      error.set({
+        message: err instanceof Error ? err.message : String(err),
+        code: sourceErrorCode(err),
+      });
     }
   }
 
@@ -97,7 +115,10 @@ export function DetailPage(props: DetailPageProps) {
       });
       downloadNotice.set(t("detail.downloadQueued", { title: detailItem().title }));
     } catch (err) {
-      error.set(err instanceof Error ? err.message : String(err));
+      error.set({
+        message: err instanceof Error ? err.message : String(err),
+        code: sourceErrorCode(err),
+      });
     }
   }
 
@@ -269,16 +290,23 @@ export function DetailPage(props: DetailPageProps) {
             <Text class="text-sm text-muted-foreground">{t("ui.spinner.loading")}</Text>
           </View>
         ) : error() ? (
-          <Empty
-            icon="alert-circle"
-            title={t("reader.loadFailed")}
-            description={error()!}
-            action={
-              <Button variant="outline" onPress={() => void loadDetail()}>
-                {t("startup.action.retry")}
-              </Button>
-            }
-          />
+          adultConfirmationRequired() ? (
+            <AdultContentNotice
+              sourceName={source()?.name ?? detailItem().sourceId}
+              onConfirm={handleConfirmAdultContent}
+            />
+          ) : (
+            <Empty
+              icon="alert-circle"
+              title={t("reader.loadFailed")}
+              description={error()!.message}
+              action={
+                <Button variant="outline" onPress={() => void loadDetail()}>
+                  {t("startup.action.retry")}
+                </Button>
+              }
+            />
+          )
         ) : detailItem().kind === "illustration" ? (
           <View class="gap-3">
             <Text class="text-sm font-medium text-muted-foreground">

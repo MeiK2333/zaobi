@@ -525,6 +525,44 @@ test("AO3 adult confirmation pages stop with an explicit error and never confirm
   }
 });
 
+test("AO3 follows adult confirmation only when the caller confirms", async () => {
+  const { transport, requested, requests } = transportFor((url) => {
+    if (!url.includes("view_adult=true")) return ao3AdultWarningHtml;
+    if (url.includes("/navigate")) return ao3NavigateHtml;
+    return ao3WorkDetailHtml;
+  });
+  const source = createAo3Source(transport);
+
+  const detail = await source.getDetail("97880056", { adultContentConfirmed: true });
+
+  expect(detail.item.title).toBe("Cats have nine lives");
+  expect(detail.chapters?.map((chapter) => chapter.externalId)).toEqual([
+    "97880056/261944521",
+    "97880056/264355316",
+    "97880056/265317831",
+  ]);
+  expect(requested).toEqual([
+    "https://archiveofourown.org/works/97880056?view_adult=true",
+    "https://archiveofourown.org/works/97880056/navigate?view_adult=true",
+  ]);
+
+  requested.length = 0;
+  requests.length = 0;
+  const blocks = await source.getNovelContent?.("97880056/261944521", {
+    adultContentConfirmed: true,
+  });
+
+  expect(blocks && blocks.length > 0).toBe(true);
+  expect(requested).toEqual([
+    "https://archiveofourown.org/works/97880056/chapters/261944521?view_adult=true",
+  ]);
+  for (const request of requests) {
+    for (const [name] of Object.entries(request.headers ?? {})) {
+      expect(name.toLowerCase()).not.toBe("cookie");
+    }
+  }
+});
+
 test("AO3 rejects malformed work and chapter identifiers before requesting", async () => {
   const { transport, requested } = transportFor(() => ao3WorkDetailHtml);
   const source = createAo3Source(transport);
