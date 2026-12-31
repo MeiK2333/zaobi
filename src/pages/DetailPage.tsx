@@ -1,4 +1,4 @@
-import { List, Scroll, signal, Text, View, windowSize } from "nsh";
+import { computed, List, Scroll, signal, Text, View, windowSize } from "nsh";
 import { CachedImage } from "../components/CachedImage";
 import { ImageCache } from "../core/bridge";
 import { t } from "../core/i18n";
@@ -30,6 +30,7 @@ export function DetailPage(props: DetailPageProps) {
   const loading = signal(true);
   const error = signal<string | null>(null);
   const downloadNotice = signal<string | null>(null);
+  const source = computed(() => getSource(detailItem().sourceId));
   let runId = 0;
 
   async function loadDetail() {
@@ -174,31 +175,46 @@ export function DetailPage(props: DetailPageProps) {
             <Text class="text-xl font-semibold text-foreground">{detailItem().title}</Text>
 
             {detailItem().authors.length > 0 ? (
-              <View class="flex-row flex-wrap items-center gap-1.5">
-                {detailItem().authors.map((author) => (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onPress={() => props.onOpenAuthor(detailItem().sourceId, author)}
-                  >
-                    {author.name}
-                  </Button>
-                ))}
-              </View>
+              source()?.getAuthorWorks ? (
+                <View class="flex-row flex-wrap items-center gap-1.5">
+                  {detailItem().authors.map((author) => (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onPress={() => props.onOpenAuthor(detailItem().sourceId, author)}
+                    >
+                      {author.name}
+                    </Button>
+                  ))}
+                </View>
+              ) : (
+                <Text class="text-sm text-muted-foreground">
+                  {detailItem().authors.map((author) => author.name).join(" / ")}
+                </Text>
+              )
             ) : null}
 
             {detailItem().tags.length > 0 ? (
-              <View class="flex-row flex-wrap items-center gap-1.5">
-                {detailItem().tags.slice(0, 8).map((tag) => (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onPress={() => props.onOpenTag(detailItem().sourceId, tag)}
-                  >
-                    {`#${tag.name}`}
-                  </Button>
-                ))}
-              </View>
+              source()?.getTagWorks ? (
+                <View class="flex-row flex-wrap items-center gap-1.5">
+                  {detailItem().tags.slice(0, 8).map((tag) => (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onPress={() => props.onOpenTag(detailItem().sourceId, tag)}
+                    >
+                      {`#${tag.name}`}
+                    </Button>
+                  ))}
+                </View>
+              ) : (
+                <Text class="text-sm text-muted-foreground">
+                  {detailItem().tags
+                    .slice(0, 8)
+                    .map((tag) => `#${tag.name}`)
+                    .join(" ")}
+                </Text>
+              )
             ) : null}
 
             <View class="flex-row flex-wrap items-center gap-2 pt-1">

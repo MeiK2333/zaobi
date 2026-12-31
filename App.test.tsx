@@ -830,6 +830,10 @@ test("Discover list preserves loaded items after entering DetailPage and pressin
   await app.press("id:media-card-mock-novel:book-1");
   expect(app.texts()).toContain("Detail summary");
   expect(app.texts()).toContain("Chapter 1");
+  expect(app.shows("role:button[Author One]")).toBe(false);
+  expect(app.shows("role:button[#mock-tag]")).toBe(false);
+  expect(app.texts()).toContain("Author One");
+  expect(app.texts()).toContain("#mock-tag");
 
   await app.press("id:detail-back");
   expect(app.texts()).toContain("Persistent Novel Title");

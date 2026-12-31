@@ -90,7 +90,7 @@ registerSource({
         title: "Persistent Novel Title",
         coverUrl: "asset:/icon.png",
         authors: [{ id: "a1", name: "Author One" }],
-        tags: [],
+        tags: [{ name: "mock-tag" }],
         summary: "Detail summary",
         updatedAt: 1700000000000,
       },
