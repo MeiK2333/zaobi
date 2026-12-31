@@ -23,3 +23,8 @@ export function formatBytes(bytes: number): string {
   }
   return `${rounded} ${BYTE_UNITS[unitIndex]}`;
 }
+
+/** Format a transfer rate in bytes per second, e.g. `128 KB/s`, `2.4 MB/s`. */
+export function formatSpeed(bytesPerSec: number): string {
+  return `${formatBytes(bytesPerSec)}/s`;
+}

@@ -1,6 +1,6 @@
 import { cleanup, computed, effect, List, Scroll, signal, Text, View } from "nsh";
 import { CachedImage } from "../components/CachedImage";
-import { ImageCache, type ImageCacheStats } from "../core/bridge";
+import { Downloads, ImageCache, type ImageCacheStats } from "../core/bridge";
 import {
   activeDownloadCount,
   clearAllDownloads,
@@ -18,7 +18,7 @@ import {
   totalDownloadedBytes,
 } from "../core/downloads";
 import { requestErrorMessage } from "../core/errors";
-import { formatBytes } from "../core/format";
+import { formatBytes, formatSpeed } from "../core/format";
 import { t } from "../core/i18n";
 import {
   downloadTasks,
@@ -499,6 +499,7 @@ export function DownloadsPage(props: DownloadsPageProps) {
   const mediaById = signal<Map<string, MediaItem>>(new Map());
   const coversById = signal<Map<string, string>>(new Map());
   const cacheStats = signal<ImageCacheStats | null>(null);
+  const downloadSpeed = signal(0);
 
   const pendingRemoveTask = signal<DownloadTask | null>(null);
   const pendingRemoveWork = signal<DownloadedWorkGroup | null>(null);
@@ -576,12 +577,20 @@ export function DownloadsPage(props: DownloadsPageProps) {
     queueGroups().some((g) => g.failedCount > 0),
   );
 
-  // Poll live progress while any task is queued or actively downloading.
+  // Poll live progress & throughput speed while any task is queued or actively downloading.
   effect(() => {
-    if (!hasActiveQueue()) return;
-    const timer = setInterval(() => {
+    if (!hasActiveQueue()) {
+      downloadSpeed.set(0);
+      return;
+    }
+    const poll = () => {
       void refreshDownloadTasks().catch(() => undefined);
-    }, 800);
+      void Downloads.speedBytesPerSec()
+        .then((bps) => downloadSpeed.set(bps))
+        .catch(() => undefined);
+    };
+    poll();
+    const timer = setInterval(poll, 800);
     cleanup(() => clearInterval(timer));
   });
 
@@ -724,6 +733,14 @@ export function DownloadsPage(props: DownloadsPageProps) {
                 {formatBytes(totalDownloadedBytes())}
               </Text>
             </View>
+            {hasActiveQueue() ? (
+              <View class="gap-1">
+                <Text class="text-xs text-muted-foreground">{t("settings.downloads.currentSpeed")}</Text>
+                <Text testID="downloads-speed" class="text-lg font-semibold text-primary tabular-nums">
+                  {formatSpeed(downloadSpeed())}
+                </Text>
+              </View>
+            ) : null}
             <View class="gap-1">
               <Text class="text-xs text-muted-foreground">{t("settings.downloads.cacheUsage")}</Text>
               <Text class="text-sm font-medium text-muted-foreground tabular-nums">

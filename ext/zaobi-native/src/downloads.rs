@@ -2,10 +2,11 @@
 //! dedicated local storage (`downloads/`), the shared DoH + ECH `HttpClient`,
 //! and cache-hit reuse from `ImageCacheManager`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use nsh_core::prelude::JsObject;
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,51 @@ use crate::image_cache::{
 };
 
 const COVER_EXTENSIONS: [&str; 8] = ["jpg", "png", "webp", "gif", "avif", "heic", "bmp", "bin"];
+const SPEED_WINDOW: Duration = Duration::from_secs(3);
+
+/// Rolling-window throughput meter for active downloads.
+#[derive(Default)]
+struct SpeedMeter {
+    samples: Mutex<VecDeque<(Instant, u64)>>,
+}
+
+impl SpeedMeter {
+    fn record(&self, bytes: u64) {
+        if bytes == 0 {
+            return;
+        }
+        let now = Instant::now();
+        if let Ok(mut guard) = self.samples.lock() {
+            prune_old(&mut guard, now);
+            guard.push_back((now, bytes));
+        }
+    }
+
+    fn bytes_per_sec(&self) -> f64 {
+        let now = Instant::now();
+        let Ok(mut guard) = self.samples.lock() else {
+            return 0.0;
+        };
+        prune_old(&mut guard, now);
+        if guard.is_empty() {
+            return 0.0;
+        }
+        let total_bytes: u64 = guard.iter().map(|(_, b)| *b).sum();
+        let oldest = guard.front().map(|(t, _)| *t).unwrap_or(now);
+        let elapsed = now.duration_since(oldest).as_secs_f64().clamp(1.0, SPEED_WINDOW.as_secs_f64());
+        total_bytes as f64 / elapsed
+    }
+}
+
+fn prune_old(samples: &mut VecDeque<(Instant, u64)>, now: Instant) {
+    while let Some((ts, _)) = samples.front() {
+        if now.duration_since(*ts) > SPEED_WINDOW {
+            samples.pop_front();
+        } else {
+            break;
+        }
+    }
+}
 
 /// Asset entry included in a download task.
 #[derive(Debug, Clone, PartialEq, JsObject)]
@@ -115,6 +161,7 @@ struct OfflineImageManifest {
 pub(crate) struct DownloadManager {
     root_dir: PathBuf,
     cancel_flags: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    speed: Arc<SpeedMeter>,
 }
 
 impl Default for DownloadManager {
@@ -128,7 +175,12 @@ impl DownloadManager {
         Self {
             root_dir,
             cancel_flags: Mutex::new(HashMap::new()),
+            speed: Arc::new(SpeedMeter::default()),
         }
+    }
+
+    pub(crate) fn speed_bytes_per_sec(&self) -> f64 {
+        self.speed.bytes_per_sec()
     }
 
     fn task_dir_for(&self, task_id: &str) -> PathBuf {
@@ -269,6 +321,7 @@ impl DownloadManager {
         };
         let cancel_flag = self.register_cancel_flag(&assets_req.id)?;
         let root_dir = self.root_dir.clone();
+        let speed = self.speed.clone();
         runtime.spawn(async move {
             let _ = execute_image_download(
                 &root_dir,
@@ -277,6 +330,7 @@ impl DownloadManager {
                 cache,
                 assets_req,
                 cancel_flag,
+                &speed,
             )
             .await;
         });
@@ -301,8 +355,16 @@ impl DownloadManager {
         }
         let task_id = req.id.clone();
         let cancel_flag = self.register_cancel_flag(&task_id)?;
-        let result =
-            execute_image_download(&self.root_dir, db, http, cache, req, cancel_flag.clone()).await;
+        let result = execute_image_download(
+            &self.root_dir,
+            db,
+            http,
+            cache,
+            req,
+            cancel_flag.clone(),
+            &self.speed,
+        )
+        .await;
         self.clear_cancel_flag(&task_id, &cancel_flag);
         result
     }
@@ -414,6 +476,7 @@ impl DownloadManager {
                 block_referer.as_deref(),
                 http,
                 cache,
+                Some(&self.speed),
             )
             .await
             {
@@ -456,6 +519,7 @@ impl DownloadManager {
         let novel_json = serde_json::to_string(&blocks)
             .map_err(|error| NativeError::Unexpected(format!("serialize novel json: {error}")))?;
         write_atomic(&task_dir.join("novel.json"), novel_json.as_bytes()).await?;
+        self.speed.record(novel_json.len() as u64);
         completed_steps = total_steps;
         let total_bytes = dir_byte_size(&task_dir).await;
         self.clear_cancel_flag(&req.id, &cancel_flag);
@@ -499,6 +563,7 @@ impl DownloadManager {
             req.referer.as_deref(),
             http,
             cache,
+            None,
         )
         .await?;
         Ok(Some(entry.file_url))
@@ -639,6 +704,7 @@ async fn execute_image_download(
     cache: &ImageCacheManager,
     req: DownloadAssetsRequest,
     cancel_flag: Arc<AtomicBool>,
+    speed: &SpeedMeter,
 ) -> Result<DownloadTaskRow> {
     let dir_hash = data_encoding::HEXLOWER.encode(&Sha256::digest(req.id.as_bytes()));
     let task_dir = root_dir.join("tasks").join(&dir_hash[..24]);
@@ -724,6 +790,7 @@ async fn execute_image_download(
             asset.referer.as_deref(),
             http,
             cache,
+            Some(speed),
         )
         .await
         {
@@ -778,6 +845,7 @@ async fn persist_image_to_dir(
     referer: Option<&str>,
     http: &HttpClient,
     cache: &ImageCacheManager,
+    speed: Option<&SpeedMeter>,
 ) -> Result<OfflineImageEntry> {
     // 1. Resume existing already-downloaded file in target directory if present.
     for ext in COVER_EXTENSIONS {
@@ -823,6 +891,9 @@ async fn persist_image_to_dir(
 
     // 3. Fetch via shared HttpClient (including E-Hentai /s/ and JM descrambling).
     let (bytes, mime, width, height) = fetch_image_bytes(http, url, referer, Some(25_000)).await?;
+    if let Some(meter) = speed {
+        meter.record(bytes.len() as u64);
+    }
     let ext = extension_for_mime(&mime);
     let file_name = format!("{stem}.{ext}");
     let target_path = dir.join(&file_name);

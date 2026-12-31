@@ -452,6 +452,11 @@ impl Downloads {
     pub async fn list() -> std::result::Result<Vec<DownloadTaskRow>, JsError> {
         run_on_tokio(async move { database()?.list_download_tasks() }).await
     }
+
+    /// Return the current rolling download speed in bytes per second.
+    pub async fn speed_bytes_per_sec() -> std::result::Result<f64, JsError> {
+        run_on_tokio(async move { Ok(download_manager().speed_bytes_per_sec()) }).await
+    }
 }
 
 /// JM (JMComic) signed APP API client with AES-256-ECB decryption and mirror rotation.

@@ -320,6 +320,7 @@
       "tabDownloaded": "Downloaded",
       "tabQueue": "Queue",
       "totalUsage": "Offline downloads",
+      "currentSpeed": "Speed",
       "cacheUsage": "Image cache",
       "sortRecent": "Recent",
       "sortSize": "Largest",

@@ -320,6 +320,7 @@
       "tabDownloaded": "已下载",
       "tabQueue": "下载中",
       "totalUsage": "离线下载占用",
+      "currentSpeed": "当前速度",
       "cacheUsage": "图片缓存占用",
       "sortRecent": "按最近下载",
       "sortSize": "按占用空间",
