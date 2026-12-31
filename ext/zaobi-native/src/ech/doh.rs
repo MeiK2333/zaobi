@@ -100,10 +100,13 @@ impl CloudflareDoh {
             });
         }
 
-        let bytes = response.bytes().await.map_err(|error| NativeError::Network {
-            url: doh_url(),
-            reason: format!("Cloudflare DoH response body failed: {error}"),
-        })?;
+        let bytes = response
+            .bytes()
+            .await
+            .map_err(|error| NativeError::Network {
+                url: doh_url(),
+                reason: format!("Cloudflare DoH response body failed: {error}"),
+            })?;
         let message = Message::from_vec(&bytes)
             .map_err(|error| NativeError::Unexpected(format!("invalid DoH response: {error}")))?;
 

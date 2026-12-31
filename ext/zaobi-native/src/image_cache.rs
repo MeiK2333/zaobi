@@ -240,11 +240,10 @@ impl ImageCacheManager {
                 }
             }
 
-            let _permit = self
-                .semaphore
-                .acquire()
-                .await
-                .map_err(|_| NativeError::Unexpected("image download semaphore closed".into()))?;
+            let _permit =
+                self.semaphore.acquire().await.map_err(|_| {
+                    NativeError::Unexpected("image download semaphore closed".into())
+                })?;
 
             let mut response = if jm::is_jm_image_url(&parsed_url) {
                 let headers = jm::image_headers();
@@ -334,7 +333,10 @@ impl ImageCacheManager {
         let mut entry_count = 0u32;
         let mut total_bytes = 0u64;
 
-        if tokio::fs::try_exists(&self.cache_dir).await.unwrap_or(false) {
+        if tokio::fs::try_exists(&self.cache_dir)
+            .await
+            .unwrap_or(false)
+        {
             let mut entries = tokio::fs::read_dir(&self.cache_dir)
                 .await
                 .map_err(|error| NativeError::Unexpected(format!("read cache dir: {error}")))?;
@@ -386,7 +388,10 @@ impl ImageCacheManager {
 
     /// Remove all cached image files and return how many entries were deleted.
     pub(crate) async fn clear(&self) -> Result<u32> {
-        if !tokio::fs::try_exists(&self.cache_dir).await.unwrap_or(false) {
+        if !tokio::fs::try_exists(&self.cache_dir)
+            .await
+            .unwrap_or(false)
+        {
             return Ok(0);
         }
 
@@ -434,11 +439,12 @@ impl ImageCacheManager {
             .map_err(|_| NativeError::NotFound {
                 resource: src_raw.to_owned(),
             })?;
-        let canonical_src = tokio::fs::canonicalize(src_raw)
-            .await
-            .map_err(|_| NativeError::NotFound {
-                resource: src_raw.to_owned(),
-            })?;
+        let canonical_src =
+            tokio::fs::canonicalize(src_raw)
+                .await
+                .map_err(|_| NativeError::NotFound {
+                    resource: src_raw.to_owned(),
+                })?;
         if !canonical_src.starts_with(&canonical_cache) {
             return Err(NativeError::InvalidInput {
                 field: "localPath",
@@ -454,9 +460,9 @@ impl ImageCacheManager {
             });
         }
         if let Some(parent) = dst_path.parent() {
-            tokio::fs::create_dir_all(parent)
-                .await
-                .map_err(|error| NativeError::Unexpected(format!("create destination dir: {error}")))?;
+            tokio::fs::create_dir_all(parent).await.map_err(|error| {
+                NativeError::Unexpected(format!("create destination dir: {error}"))
+            })?;
         }
 
         let bytes = tokio::fs::copy(&canonical_src, &dst_path)
@@ -480,7 +486,10 @@ impl ImageCacheManager {
     }
 
     async fn evict_if_needed(&self) -> Result<()> {
-        if !tokio::fs::try_exists(&self.cache_dir).await.unwrap_or(false) {
+        if !tokio::fs::try_exists(&self.cache_dir)
+            .await
+            .unwrap_or(false)
+        {
             return Ok(());
         }
         let mut files: Vec<(PathBuf, u64, SystemTime)> = Vec::new();
@@ -657,7 +666,9 @@ fn is_cache_entry_file(path: &Path) -> bool {
 fn path_to_file_url(path: &Path) -> Result<String> {
     Url::from_file_path(path)
         .map(|url| url.to_string())
-        .map_err(|_| NativeError::Unexpected(format!("convert path to file URL: {}", path.display())))
+        .map_err(|_| {
+            NativeError::Unexpected(format!("convert path to file URL: {}", path.display()))
+        })
 }
 
 async fn inspect_cached_file(path: &Path, cached: bool) -> Result<ResolvedImage> {
@@ -732,7 +743,9 @@ mod tests {
                     let n = socket.read(&mut buf).await.unwrap_or(0);
                     let req = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
                     let referer_ok = match expected_referer {
-                        Some(expected) => req.contains(&format!("referer: {}", expected.to_ascii_lowercase())),
+                        Some(expected) => {
+                            req.contains(&format!("referer: {}", expected.to_ascii_lowercase()))
+                        }
                         None => true,
                     };
                     if referer_ok {
@@ -940,7 +953,11 @@ mod tests {
         assert_eq!(stats.max_bytes, 0.0);
 
         cache.set_max_bytes(16 * 1024 * 1024).await.unwrap();
-        assert!(!tokio::fs::try_exists(Path::new(&first.local_path)).await.unwrap());
+        assert!(
+            !tokio::fs::try_exists(Path::new(&first.local_path))
+                .await
+                .unwrap()
+        );
         let _ = tokio::fs::remove_dir_all(&dir).await;
     }
 }

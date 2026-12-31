@@ -15,7 +15,9 @@ pub(crate) fn build_direct_client() -> Result<reqwest::Client> {
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT)
         .build()
-        .map_err(|error| NativeError::Unexpected(format!("failed to build direct HTTP client: {error}")))
+        .map_err(|error| {
+            NativeError::Unexpected(format!("failed to build direct HTTP client: {error}"))
+        })
 }
 
 /// Build an ECH or plain-TLS client backed by `CloudflareResolver` with `no_proxy`.

@@ -90,9 +90,10 @@ where
     T: Send + 'static,
 {
     let runtime = tokio_runtime().map_err(JsError::from)?;
-    let joined = runtime.spawn(future).await.map_err(|error| {
-        JsError::Error(format!("background network task failed: {error}"))
-    })?;
+    let joined = runtime
+        .spawn(future)
+        .await
+        .map_err(|error| JsError::Error(format!("background network task failed: {error}")))?;
     joined.map_err(JsError::from)
 }
 
@@ -169,9 +170,7 @@ pub struct ImageCache;
 #[module]
 impl ImageCache {
     /// Download (if missing) and return local cache metadata for an image URL.
-    pub async fn resolve(
-        req: ImageResolveRequest,
-    ) -> std::result::Result<ResolvedImage, JsError> {
+    pub async fn resolve(req: ImageResolveRequest) -> std::result::Result<ResolvedImage, JsError> {
         run_on_tokio(async move { image_cache().resolve(http_client(), req).await }).await
     }
 
@@ -216,9 +215,7 @@ impl ImageCache {
     }
 
     /// Copy a cached image file to a user-selected absolute destination path.
-    pub async fn save_file(
-        req: ImageSaveRequest,
-    ) -> std::result::Result<ImageSaveResult, JsError> {
+    pub async fn save_file(req: ImageSaveRequest) -> std::result::Result<ImageSaveResult, JsError> {
         run_on_tokio(async move { image_cache().save_file(req).await }).await
     }
 }
@@ -244,7 +241,8 @@ impl Db {
         media_id: String,
         category: Option<String>,
     ) -> std::result::Result<(), JsError> {
-        run_on_tokio(async move { database()?.add_to_library(&media_id, category.as_deref()) }).await
+        run_on_tokio(async move { database()?.add_to_library(&media_id, category.as_deref()) })
+            .await
     }
 
     /// Soft-delete a work from the user's library.
@@ -258,7 +256,9 @@ impl Db {
     }
 
     /// List active library entries, optionally filtered by media kind.
-    pub async fn list_library(kind: Option<String>) -> std::result::Result<Vec<LibraryRow>, JsError> {
+    pub async fn list_library(
+        kind: Option<String>,
+    ) -> std::result::Result<Vec<LibraryRow>, JsError> {
         run_on_tokio(async move { database()?.list_library(kind.as_deref()) }).await
     }
 

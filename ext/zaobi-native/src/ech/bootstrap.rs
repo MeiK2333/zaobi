@@ -70,7 +70,12 @@ pub(crate) async fn connect_bootstrap(doh_endpoint: &str) -> Result<ResolvedBoot
 
 /// Query `cloudflare-ech.com`'s HTTPS RR through an already-resolved bootstrap DoH endpoint.
 pub(crate) async fn query_ech_config_resolved(bootstrap: &ResolvedBootstrap) -> Result<EchConfig> {
-    let config = resolver_config_for(&bootstrap.host, bootstrap.port, &bootstrap.path, &bootstrap.ips);
+    let config = resolver_config_for(
+        &bootstrap.host,
+        bootstrap.port,
+        &bootstrap.path,
+        &bootstrap.ips,
+    );
     query_with_config(ECH_DOMAIN, &bootstrap.url, config).await
 }
 
@@ -321,7 +326,10 @@ mod tests {
             "https://[2606:4700:4700::1111]/dns-query",
         ] {
             let err = DohEndpoint::parse(raw).unwrap_err();
-            assert!(matches!(err, NativeError::InvalidInput { .. }), "{raw}: {err}");
+            assert!(
+                matches!(err, NativeError::InvalidInput { .. }),
+                "{raw}: {err}"
+            );
         }
     }
 

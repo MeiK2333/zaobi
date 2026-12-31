@@ -331,7 +331,9 @@ fn decrypt_ecb(encoded: &str, ts: u64) -> Result<String> {
         .last()
         .ok_or_else(|| NativeError::Unexpected("empty JM payload".into()))? as usize;
     if pad == 0 || pad > 16 || pad > plain.len() {
-        return Err(NativeError::Unexpected(format!("invalid JM padding: {pad}")));
+        return Err(NativeError::Unexpected(format!(
+            "invalid JM padding: {pad}"
+        )));
     }
     plain.truncate(plain.len() - pad);
 

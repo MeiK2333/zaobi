@@ -264,7 +264,8 @@ impl HttpClient {
 
     pub(crate) fn set_max_concurrent_per_site(&self, limit: u32) -> Result<u32> {
         let parsed = limit as usize;
-        if !(MIN_CONCURRENT_REQUESTS_PER_SITE..=MAX_CONCURRENT_REQUESTS_PER_SITE).contains(&parsed) {
+        if !(MIN_CONCURRENT_REQUESTS_PER_SITE..=MAX_CONCURRENT_REQUESTS_PER_SITE).contains(&parsed)
+        {
             return Err(NativeError::InvalidInput {
                 field: "limit",
                 reason: format!(
@@ -511,10 +512,13 @@ impl HttpClient {
                     .or_insert_with(|| text.to_owned());
             }
         }
-        let body_text = response.text().await.map_err(|error| NativeError::Network {
-            url: final_url.clone(),
-            reason: error.to_string(),
-        })?;
+        let body_text = response
+            .text()
+            .await
+            .map_err(|error| NativeError::Network {
+                url: final_url.clone(),
+                reason: error.to_string(),
+            })?;
 
         Ok(HttpFetchResponse {
             status,
@@ -588,7 +592,14 @@ impl HttpClient {
             .headers()
             .get(reqwest::header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .map(|value| value.split(';').next().unwrap_or(value).trim().to_ascii_lowercase());
+            .map(|value| {
+                value
+                    .split(';')
+                    .next()
+                    .unwrap_or(value)
+                    .trim()
+                    .to_ascii_lowercase()
+            });
 
         let bytes = response
             .bytes()
@@ -614,7 +625,8 @@ impl HttpClient {
         }
 
         let snapshot = self.snapshot_ech_clients()?;
-        let Some((mode, resolver, cf_cidrs, ech_client, plain_client, no_sni_client)) = snapshot else {
+        let Some((mode, resolver, cf_cidrs, ech_client, plain_client, no_sni_client)) = snapshot
+        else {
             let direct = self.direct_client()?;
             return build(&direct)
                 .send()
@@ -678,9 +690,7 @@ impl HttpClient {
                     Err(error) if is_tls_fallback_error(&error) => {
                         self.clear_tls_fallback(&host);
                         if let Some(no_sni) = no_sni_client.as_ref() {
-                            return self
-                                .try_no_sni(url, &host, no_sni, &build)
-                                .await;
+                            return self.try_no_sni(url, &host, no_sni, &build).await;
                         }
                         return Err(network_error(url, error));
                     }
@@ -1103,10 +1113,7 @@ mod tests {
         let https_default = Url::parse("https://Example.COM:443/a").unwrap();
         let https_plain = Url::parse("https://example.com/b").unwrap();
         let custom_port = Url::parse("http://127.0.0.1:8080/a").unwrap();
-        assert_eq!(
-            site_concurrency_key(&https_default).unwrap(),
-            "example.com"
-        );
+        assert_eq!(site_concurrency_key(&https_default).unwrap(), "example.com");
         assert_eq!(site_concurrency_key(&https_plain).unwrap(), "example.com");
         assert_eq!(
             site_concurrency_key(&custom_port).unwrap(),

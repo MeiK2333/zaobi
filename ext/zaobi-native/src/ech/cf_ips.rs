@@ -54,10 +54,13 @@ impl CfIpRanges {
             });
         }
 
-        let body = response.text().await.map_err(|error| NativeError::Network {
-            url: CF_IPS_URL.to_owned(),
-            reason: error.to_string(),
-        })?;
+        let body = response
+            .text()
+            .await
+            .map_err(|error| NativeError::Network {
+                url: CF_IPS_URL.to_owned(),
+                reason: error.to_string(),
+            })?;
 
         Self::from_json(&body)
     }
@@ -126,10 +129,7 @@ mod tests {
         assert!(ranges.contains("104.16.248.249".parse().unwrap()));
         assert!(ranges.contains("2606:4700:4700::1111".parse().unwrap()));
         assert!(!ranges.contains("8.8.8.8".parse().unwrap()));
-        assert!(ranges.any_matches(&[
-            "8.8.8.8".parse().unwrap(),
-            "172.64.1.1".parse().unwrap(),
-        ]));
+        assert!(ranges.any_matches(&["8.8.8.8".parse().unwrap(), "172.64.1.1".parse().unwrap(),]));
         assert!(!ranges.any_matches(&["1.1.1.1".parse().unwrap()]));
     }
 

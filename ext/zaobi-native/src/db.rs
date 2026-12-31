@@ -891,7 +891,10 @@ mod tests {
 
         db.upsert_media(&manga_json).unwrap();
         db.upsert_media(&novel_json).unwrap();
-        assert_eq!(db.get_media("mangadex:1").unwrap(), Some(manga_json.clone()));
+        assert_eq!(
+            db.get_media("mangadex:1").unwrap(),
+            Some(manga_json.clone())
+        );
 
         // Library add, filter, soft-delete, re-add
         db.add_to_library("mangadex:1", Some("favorites")).unwrap();
@@ -918,7 +921,8 @@ mod tests {
         assert_eq!(history[0].chapter_title.as_deref(), Some("Chapter 1"));
 
         // Settings
-        db.set_setting("reader", r#"{"mangaMode":"single-rtl"}"#).unwrap();
+        db.set_setting("reader", r#"{"mangaMode":"single-rtl"}"#)
+            .unwrap();
         assert_eq!(
             db.get_setting("reader").unwrap().as_deref(),
             Some(r#"{"mangaMode":"single-rtl"}"#)

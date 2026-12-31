@@ -53,7 +53,6 @@ pub(crate) async fn connect_bootstrap(custom_doh: Option<String>) -> Result<Reso
         }
     }
 
-    Err(last_error.unwrap_or_else(|| {
-        NativeError::Unexpected("no ECH bootstrap endpoint configured".into())
-    }))
+    Err(last_error
+        .unwrap_or_else(|| NativeError::Unexpected("no ECH bootstrap endpoint configured".into())))
 }

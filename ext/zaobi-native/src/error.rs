@@ -8,10 +8,7 @@ pub(crate) type Result<T> = std::result::Result<T, NativeError>;
 #[derive(Debug, Error)]
 pub(crate) enum NativeError {
     #[error("invalid {field}: {reason}")]
-    InvalidInput {
-        field: &'static str,
-        reason: String,
-    },
+    InvalidInput { field: &'static str, reason: String },
 
     #[error("network request to {url} failed: {reason}")]
     Network { url: String, reason: String },
